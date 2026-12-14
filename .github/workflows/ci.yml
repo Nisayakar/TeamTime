@@ -1,0 +1,60 @@
+name: TeamTime CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  unit-test:
+    name: Build ve Unit Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: teamtime
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d teamtime"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/teamtime
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      SPRING_MAIL_HOST: localhost
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Testleri çalıştır
+        run: chmod +x mvnw && ./mvnw -B test
+
+      - name: Test raporlarını kaydet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-raporlari
+          path: backend/target/surefire-reports/
