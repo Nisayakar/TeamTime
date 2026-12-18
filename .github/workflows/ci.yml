@@ -10,7 +10,37 @@ on:
 
 jobs:
   unit-test:
-    name: Build ve Unit Test
+    name: Unit Test
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Unit testleri çalıştır
+        run: chmod +x mvnw && ./mvnw -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Test raporlarını kaydet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-raporlari
+          path: backend/target/surefire-reports/
+
+  integration-test:
+    name: Integration Test
+    needs: unit-test
     runs-on: ubuntu-latest
 
     services:
@@ -49,12 +79,12 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Testleri çalıştır
-        run: chmod +x mvnw && ./mvnw -B test
+      - name: Integration testleri çalıştır
+        run: chmod +x mvnw && ./mvnw -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Test raporlarını kaydet
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-raporlari
+          name: integration-test-raporlari
           path: backend/target/surefire-reports/
