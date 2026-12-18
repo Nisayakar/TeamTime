@@ -19,21 +19,21 @@ jobs:
 
     steps:
       - name: Kodu indir
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Java 21 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
       - name: Unit testleri çalıştır
-        run: chmod +x mvnw && ./mvnw -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false
+        run: mvn -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Test raporlarını kaydet
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unit-test-raporlari
           path: backend/target/surefire-reports/
@@ -70,21 +70,21 @@ jobs:
 
     steps:
       - name: Kodu indir
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Java 21 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
       - name: Integration testleri çalıştır
-        run: chmod +x mvnw && ./mvnw -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
+        run: mvn -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Test raporlarını kaydet
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: integration-test-raporlari
           path: backend/target/surefire-reports/
