@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import com.teamtime.entity.*;
 import com.teamtime.repository.*;

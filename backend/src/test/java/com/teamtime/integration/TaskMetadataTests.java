@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;

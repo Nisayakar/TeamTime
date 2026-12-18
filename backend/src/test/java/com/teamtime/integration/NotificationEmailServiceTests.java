@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import com.teamtime.entity.Notification;
 import com.teamtime.entity.NotificationType;

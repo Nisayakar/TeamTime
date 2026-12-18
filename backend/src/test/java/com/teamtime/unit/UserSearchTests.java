@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.unit;
 
 import com.teamtime.dto.UserSearchResponse;
 import com.teamtime.entity.User;

@@ -1,6 +1,7 @@
-package com.teamtime.dto;
+package com.teamtime.unit.dto;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.teamtime.dto.TeamRequest;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;

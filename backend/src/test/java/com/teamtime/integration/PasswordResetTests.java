@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

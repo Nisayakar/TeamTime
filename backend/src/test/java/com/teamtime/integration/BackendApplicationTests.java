@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

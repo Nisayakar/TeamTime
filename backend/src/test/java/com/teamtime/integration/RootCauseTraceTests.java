@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamtime.dto.TeamRequest;

@@ -1,4 +1,4 @@
-package com.teamtime;
+package com.teamtime.integration;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
