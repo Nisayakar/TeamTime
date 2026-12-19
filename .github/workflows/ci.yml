@@ -31,6 +31,75 @@ jobs:
       - name: Unit testleri çalıştır
         run: mvn -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false
 
+      - name: Test özetini yaz
+        if: always()
+        run: |
+          shopt -s nullglob
+          dosyalar=(target/surefire-reports/TEST-*.xml)
+
+          {
+            echo "## Unit Test Sonuçları"
+            echo
+
+            if [ ${#dosyalar[@]} -eq 0 ]; then
+              echo "Test raporu bulunamadı — derleme veya kurulum aşamasında hata oluşmuş olabilir."
+              exit 0
+            fi
+
+            echo "| Test sınıfı | Toplam | Geçen | Başarısız | Hata | Atlanan |"
+            echo "|---|---|---|---|---|---|"
+
+            toplam=0
+            gecen=0
+            basarisiz=0
+            liste=""
+
+            for dosya in "${dosyalar[@]}"; do
+              etiket=$(tr '\r\n' '  ' < "$dosya" | grep -o '<testsuite [^>]*>' | head -n 1)
+              nitelik() { echo "$etiket" | sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p"; }
+
+              ad=$(nitelik name)
+              ad=${ad##*.}
+              t=$(nitelik tests)
+              f=$(nitelik failures)
+              e=$(nitelik errors)
+              a=$(nitelik skipped)
+              g=$((t - f - e - a))
+              echo "| $ad | $t | $g | $f | $e | $a |"
+
+              toplam=$((toplam + t))
+              gecen=$((gecen + g))
+              basarisiz=$((basarisiz + f + e))
+
+              hatalilar=$(awk -v sinif="$ad" '
+                /<testcase / {
+                  metot = ""
+                  if (match($0, / name="[^"]*"/)) metot = substr($0, RSTART + 7, RLENGTH - 8)
+                  acik = ($0 !~ /\/>[[:space:]]*$/)
+                  next
+                }
+                acik && /^[[:space:]]*<(failure|error)[ \/>]/ {
+                  print "- " sinif (metot == "" ? "" : "." metot)
+                  acik = 0
+                }
+                /<\/testcase>/ { acik = 0 }
+              ' "$dosya")
+              if [ -n "$hatalilar" ]; then
+                liste+="$hatalilar"$'\n'
+              fi
+            done
+
+            echo
+            echo "**Toplam: $toplam test, $gecen geçti, $basarisiz başarısız**"
+
+            if [ -n "$liste" ]; then
+              echo
+              echo "### Başarısız testler"
+              echo
+              printf '%s' "$liste"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test raporlarını kaydet
         if: always()
         uses: actions/upload-artifact@v5
@@ -81,6 +150,75 @@ jobs:
 
       - name: Integration testleri çalıştır
         run: mvn -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Test özetini yaz
+        if: always()
+        run: |
+          shopt -s nullglob
+          dosyalar=(target/surefire-reports/TEST-*.xml)
+
+          {
+            echo "## Integration Test Sonuçları"
+            echo
+
+            if [ ${#dosyalar[@]} -eq 0 ]; then
+              echo "Test raporu bulunamadı — derleme veya kurulum aşamasında hata oluşmuş olabilir."
+              exit 0
+            fi
+
+            echo "| Test sınıfı | Toplam | Geçen | Başarısız | Hata | Atlanan |"
+            echo "|---|---|---|---|---|---|"
+
+            toplam=0
+            gecen=0
+            basarisiz=0
+            liste=""
+
+            for dosya in "${dosyalar[@]}"; do
+              etiket=$(tr '\r\n' '  ' < "$dosya" | grep -o '<testsuite [^>]*>' | head -n 1)
+              nitelik() { echo "$etiket" | sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p"; }
+
+              ad=$(nitelik name)
+              ad=${ad##*.}
+              t=$(nitelik tests)
+              f=$(nitelik failures)
+              e=$(nitelik errors)
+              a=$(nitelik skipped)
+              g=$((t - f - e - a))
+              echo "| $ad | $t | $g | $f | $e | $a |"
+
+              toplam=$((toplam + t))
+              gecen=$((gecen + g))
+              basarisiz=$((basarisiz + f + e))
+
+              hatalilar=$(awk -v sinif="$ad" '
+                /<testcase / {
+                  metot = ""
+                  if (match($0, / name="[^"]*"/)) metot = substr($0, RSTART + 7, RLENGTH - 8)
+                  acik = ($0 !~ /\/>[[:space:]]*$/)
+                  next
+                }
+                acik && /^[[:space:]]*<(failure|error)[ \/>]/ {
+                  print "- " sinif (metot == "" ? "" : "." metot)
+                  acik = 0
+                }
+                /<\/testcase>/ { acik = 0 }
+              ' "$dosya")
+              if [ -n "$hatalilar" ]; then
+                liste+="$hatalilar"$'\n'
+              fi
+            done
+
+            echo
+            echo "**Toplam: $toplam test, $gecen geçti, $basarisiz başarısız**"
+
+            if [ -n "$liste" ]; then
+              echo
+              echo "### Başarısız testler"
+              echo
+              printf '%s' "$liste"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test raporlarını kaydet
         if: always()
