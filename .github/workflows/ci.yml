@@ -100,12 +100,57 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Kapsam özetini yaz
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+
+          {
+            echo "### Unit Test Kod Kapsamı"
+            echo
+
+            if [ ! -f "$csv" ]; then
+              echo "Kapsam raporu bulunamadı."
+              exit 0
+            fi
+
+            echo "| Sınıf | Satır kapsamı % | Dal (branch) kapsamı % |"
+            echo "|---|---|---|"
+
+            # CSV sütunları: 3 sınıf, 6-7 dal (kaçan, kapsanan), 8-9 satır (kaçan, kapsanan)
+            awk -F, '
+              function yuzde(kapsanan, kacan) {
+                return (kapsanan + kacan) ? sprintf("%.1f", 100 * kapsanan / (kapsanan + kacan)) : "-"
+              }
+              NR > 1 {
+                satir = yuzde($9, $8)
+                print (satir == "-" ? 101 : satir) "\t| " $3 " | " satir " | " yuzde($7, $6) " |"
+              }
+            ' "$csv" | sort -t $'\t' -k1,1n -k2 | cut -f2-
+
+            echo
+            awk -F, '
+              function yuzde(kapsanan, kacan) {
+                return (kapsanan + kacan) ? sprintf("%%%.1f", 100 * kapsanan / (kapsanan + kacan)) : "-"
+              }
+              NR > 1 { dk += $6; dc += $7; sk += $8; sc += $9 }
+              END { print "**Toplam: satır kapsamı " yuzde(sc, sk) ", dal kapsamı " yuzde(dc, dk) "**" }
+            ' "$csv"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test raporlarını kaydet
         if: always()
         uses: actions/upload-artifact@v5
         with:
           name: unit-test-raporlari
           path: backend/target/surefire-reports/
+
+      - name: Kapsam raporunu kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: unit-kapsam-raporu
+          path: backend/target/site/jacoco/
 
   integration-test:
     name: Integration Test
@@ -220,9 +265,54 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Kapsam özetini yaz
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+
+          {
+            echo "### Integration Test Kod Kapsamı"
+            echo
+
+            if [ ! -f "$csv" ]; then
+              echo "Kapsam raporu bulunamadı."
+              exit 0
+            fi
+
+            echo "| Sınıf | Satır kapsamı % | Dal (branch) kapsamı % |"
+            echo "|---|---|---|"
+
+            # CSV sütunları: 3 sınıf, 6-7 dal (kaçan, kapsanan), 8-9 satır (kaçan, kapsanan)
+            awk -F, '
+              function yuzde(kapsanan, kacan) {
+                return (kapsanan + kacan) ? sprintf("%.1f", 100 * kapsanan / (kapsanan + kacan)) : "-"
+              }
+              NR > 1 {
+                satir = yuzde($9, $8)
+                print (satir == "-" ? 101 : satir) "\t| " $3 " | " satir " | " yuzde($7, $6) " |"
+              }
+            ' "$csv" | sort -t $'\t' -k1,1n -k2 | cut -f2-
+
+            echo
+            awk -F, '
+              function yuzde(kapsanan, kacan) {
+                return (kapsanan + kacan) ? sprintf("%%%.1f", 100 * kapsanan / (kapsanan + kacan)) : "-"
+              }
+              NR > 1 { dk += $6; dc += $7; sk += $8; sc += $9 }
+              END { print "**Toplam: satır kapsamı " yuzde(sc, sk) ", dal kapsamı " yuzde(dc, dk) "**" }
+            ' "$csv"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test raporlarını kaydet
         if: always()
         uses: actions/upload-artifact@v5
         with:
           name: integration-test-raporlari
           path: backend/target/surefire-reports/
+
+      - name: Kapsam raporunu kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: integration-kapsam-raporu
+          path: backend/target/site/jacoco/
