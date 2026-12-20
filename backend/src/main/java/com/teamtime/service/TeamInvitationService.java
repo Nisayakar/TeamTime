@@ -127,13 +127,18 @@ public class TeamInvitationService {
         invitation.setRespondedAt(LocalDateTime.now());
         teamInvitationRepository.save(invitation);
 
-        TeamMember member = new TeamMember();
-        member.setTeam(invitation.getTeam());
-        member.setUser(invitation.getInvitedUser());
-        member.setRole(TeamRole.MEMBER.name());
-        member.setJoinedDate(LocalDateTime.now());
-        teamMemberRepository.save(member);
-        
+        boolean isAlreadyMember = teamMemberRepository
+                .findByTeamIdAndUserId(invitation.getTeam().getId(), currentUserId)
+                .isPresent();
+        if (!isAlreadyMember) {
+            TeamMember member = new TeamMember();
+            member.setTeam(invitation.getTeam());
+            member.setUser(invitation.getInvitedUser());
+            member.setRole(TeamRole.MEMBER.name());
+            member.setJoinedDate(LocalDateTime.now());
+            teamMemberRepository.save(member);
+        }
+
         teamMemberRepository.findFirstByTeamIdAndRole(invitation.getTeam().getId(), TeamRole.OWNER.name())
             .ifPresent(ownerMember -> {
                 notificationService.notifyTeamInvitationAccepted(

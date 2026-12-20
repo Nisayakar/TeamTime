@@ -3,11 +3,13 @@ package com.teamtime.service;
 import com.teamtime.dto.AddTeamMemberRequest;
 import com.teamtime.dto.TeamMemberResponse;
 import com.teamtime.entity.Team;
+import com.teamtime.entity.TeamInvitationStatus;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
 import com.teamtime.entity.User;
 import com.teamtime.exception.ConflictException;
 import com.teamtime.exception.ResourceNotFoundException;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
@@ -25,14 +27,17 @@ public class TeamMemberService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final TaskService taskService;
+    private final TeamInvitationRepository teamInvitationRepository;
 
     public TeamMemberService(TeamMemberRepository teamMemberRepository, TeamRepository teamRepository,
-            UserRepository userRepository, NotificationService notificationService, TaskService taskService) {
+            UserRepository userRepository, NotificationService notificationService, TaskService taskService,
+            TeamInvitationRepository teamInvitationRepository) {
         this.teamMemberRepository = teamMemberRepository;
         this.teamRepository = teamRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.taskService = taskService;
+        this.teamInvitationRepository = teamInvitationRepository;
     }
 
     @Transactional
@@ -70,6 +75,13 @@ public class TeamMemberService {
         teamMember.setJoinedDate(LocalDateTime.now());
 
         TeamMember savedTeamMember = teamMemberRepository.save(teamMember);
+
+        long deletedInvitations = teamInvitationRepository.deleteByTeamIdAndInvitedUserIdAndStatus(
+                teamId, user.getId(), TeamInvitationStatus.PENDING);
+        if (deletedInvitations > 0) {
+            notificationService.cleanupPendingInvitationNotification(user.getId(), teamId);
+        }
+
         notificationService.notifyTeamMemberAdded(user, team, requestedRole.name());
 
         return convertToResponse(savedTeamMember, false);

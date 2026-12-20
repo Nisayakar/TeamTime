@@ -18,4 +18,6 @@ public interface TeamInvitationRepository extends JpaRepository<TeamInvitation, 
     boolean existsByTeamIdAndInvitedUserIdAndStatus(Long teamId, Long invitedUserId, TeamInvitationStatus status);
 
     void deleteByTeamId(Long teamId);
+
+    long deleteByTeamIdAndInvitedUserIdAndStatus(Long teamId, Long invitedUserId, TeamInvitationStatus status);
 }
