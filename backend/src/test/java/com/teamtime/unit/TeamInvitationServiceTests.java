@@ -372,6 +372,26 @@ class TeamInvitationServiceTests {
     }
 
     @Test
+    @DisplayName("acceptInvitation: zaten üye olan için ikinci üyelik oluşmaz, davet kabul edilir")
+    void zatenUyeOlanKabulEdinceIkinciUyelikOlusmaz() {
+        // Hazırla
+        TeamInvitation davet = davetHazirla(TeamInvitationStatus.PENDING);
+        uyelikHazirla(HEDEF_ID, "MEMBER");
+        TeamMember sahip = uyelik(KULLANICI_ID, "OWNER");
+        when(uyeDeposu.findFirstByTeamIdAndRole(TAKIM_ID, "OWNER")).thenReturn(Optional.of(sahip));
+
+        // Çalıştır
+        davetServisi.acceptInvitation(DAVET_ID, HEDEF_ID);
+
+        // Kontrol et
+        assertEquals(TeamInvitationStatus.ACCEPTED, davet.getStatus());
+        verify(davetDeposu).save(davet);
+        verify(uyeDeposu, never()).save(any());
+        verify(bildirimServisi).notifyTeamInvitationAccepted(
+                sahip.getUser(), davet.getInvitedUser(), davet.getTeam());
+    }
+
+    @Test
     @DisplayName("acceptInvitation: takım sahibi bulunamazsa bildirim gönderilmez")
     void sahipYoksaKabulBildirimsizTamamlanir() {
         // Hazırla

@@ -7,6 +7,8 @@ import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.User;
 import com.teamtime.exception.ConflictException;
 import com.teamtime.exception.ResourceNotFoundException;
+import com.teamtime.entity.TeamInvitationStatus;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
@@ -56,6 +58,9 @@ class TeamMemberServiceTests {
 
     @Mock
     private TaskService gorevServisi;
+
+    @Mock
+    private TeamInvitationRepository davetDeposu;
 
     @InjectMocks
     private TeamMemberService uyeServisi;
@@ -911,6 +916,43 @@ class TeamMemberServiceTests {
         verifyNoInteractions(bildirimServisi);
     }
 
+
+    @Test
+    @DisplayName("addMember: bekleyen davet silinir ve davet bildirimi temizlenir")
+    void dogrudanEklemeBekleyenDavetiSiler() {
+        // Hazırla
+        takimHazirla();
+        uyelikHazirla(KULLANICI_ID, "OWNER");
+        kullaniciHazirla();
+        uyeDegilHazirla(HEDEF_ID);
+        kayitHazirla();
+        when(davetDeposu.deleteByTeamIdAndInvitedUserIdAndStatus(TAKIM_ID, HEDEF_ID, TeamInvitationStatus.PENDING))
+                .thenReturn(1L);
+
+        // Çalıştır
+        uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
+
+        // Kontrol et
+        verify(davetDeposu).deleteByTeamIdAndInvitedUserIdAndStatus(TAKIM_ID, HEDEF_ID, TeamInvitationStatus.PENDING);
+        verify(bildirimServisi).cleanupPendingInvitationNotification(HEDEF_ID, TAKIM_ID);
+    }
+
+    @Test
+    @DisplayName("addMember: bekleyen davet yoksa bildirim temizliği yapılmaz")
+    void bekleyenDavetYoksaBildirimTemizlenmez() {
+        // Hazırla
+        takimHazirla();
+        uyelikHazirla(KULLANICI_ID, "OWNER");
+        kullaniciHazirla();
+        uyeDegilHazirla(HEDEF_ID);
+        kayitHazirla();
+
+        // Çalıştır
+        uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
+
+        // Kontrol et
+        verify(bildirimServisi, never()).cleanupPendingInvitationNotification(HEDEF_ID, TAKIM_ID);
+    }
 
     private User kullaniciOlustur(Long id) {
         User kullanici = new User();
