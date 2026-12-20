@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.IntegrationTest;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,11 +36,10 @@ import com.teamtime.repository.PendingRegistrationRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.service.VerificationCodeGenerator;
 
+@IntegrationTest
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:sifre-sifirlama-guvenlik;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "jwt.secret=test-jwt-secret-with-at-least-32-characters",

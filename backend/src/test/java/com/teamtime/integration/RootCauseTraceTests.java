@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.IntegrationTest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamtime.dto.TeamRequest;
 import com.teamtime.entity.Notification;
@@ -29,12 +30,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
+@IntegrationTest
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:root-cause-trace-tests;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "jwt.secret=test-jwt-secret-with-at-least-32-characters",

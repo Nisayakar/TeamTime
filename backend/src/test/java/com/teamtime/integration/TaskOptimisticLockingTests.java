@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.IntegrationTest;
 import com.teamtime.entity.Task;
 import com.teamtime.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
@@ -10,10 +11,9 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+@IntegrationTest
 @SpringBootTest
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:task-concurrency;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "jwt.secret=test-jwt-secret-with-at-least-32-characters",

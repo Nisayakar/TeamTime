@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.IntegrationTest;
 import com.teamtime.entity.*;
 import com.teamtime.repository.*;
 import com.teamtime.service.TaskReminderScheduler;
@@ -14,6 +15,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@IntegrationTest
 @SpringBootTest
 @ActiveProfiles("test")
 public class TaskReminderTests {

@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.IntegrationTest;
 import com.teamtime.entity.Notification;
 import com.teamtime.entity.NotificationType;
 import com.teamtime.entity.User;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@IntegrationTest
 @SpringBootTest(properties = {
     "spring.mail.username=test@teamtime.com",
     "app.frontend.url=http://localhost:5173/"
