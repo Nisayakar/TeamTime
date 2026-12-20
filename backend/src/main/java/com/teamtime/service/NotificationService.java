@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.context.ApplicationEventPublisher;
 import com.teamtime.event.NotificationEvent;
@@ -281,7 +282,7 @@ public class NotificationService {
             return "Üye";
         }
 
-        return switch (role.trim().toUpperCase()) {
+        return switch (role.trim().toUpperCase(Locale.ROOT)) {
             case "OWNER" -> "Sahip";
             case "ADMIN" -> "Yönetici";
             case "MEMBER" -> "Üye";
@@ -301,7 +302,7 @@ public class NotificationService {
                 .stream()
                 .filter(member -> !member.getUser().getId().equals(respondingUserId))
                 .filter(member -> {
-                    String role = member.getRole() == null ? "" : member.getRole().trim().toUpperCase();
+                    String role = member.getRole() == null ? "" : member.getRole().trim().toUpperCase(Locale.ROOT);
                     return role.equals("OWNER") || role.equals("ADMIN");
                 })
                 .forEach(member -> createNotification(

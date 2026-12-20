@@ -1,5 +1,7 @@
 package com.teamtime.entity;
 
+import java.util.Locale;
+
 public enum TeamRole {
     OWNER,
     ADMIN,
@@ -10,6 +12,6 @@ public enum TeamRole {
             return MEMBER;
         }
 
-        return TeamRole.valueOf(value.trim().toUpperCase());
+        return TeamRole.valueOf(value.trim().toUpperCase(Locale.ROOT));
     }
 }

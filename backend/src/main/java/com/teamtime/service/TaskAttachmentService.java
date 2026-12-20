@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -179,7 +180,7 @@ public class TaskAttachmentService {
 
     private String getExtension(String originalFilename, String detectedMimeType) {
         if (originalFilename != null && originalFilename.contains(".")) {
-            String ext = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase();
+            String ext = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase(Locale.ROOT);
             if (ext.equals(".png") && "image/png".equals(detectedMimeType)) return ".png";
             if ((ext.equals(".jpg") || ext.equals(".jpeg")) && "image/jpeg".equals(detectedMimeType)) return ext;
             if (ext.equals(".pdf") && "application/pdf".equals(detectedMimeType)) return ".pdf";
