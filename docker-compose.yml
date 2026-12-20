@@ -69,6 +69,26 @@ services:
     ports:
       - "3000:80"
 
+  jenkins:
+    build: ./jenkins
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:?.env dosyasında JENKINS_ADMIN_USER tanımlı değil}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?.env dosyasında JENKINS_ADMIN_PASSWORD tanımlı değil}
+      JENKINS_URL_EXTERNAL: http://localhost:${JENKINS_PORT:-8080}/
+      # Integration testleri için (ayrı test veritabanı, bkz. Jenkinsfile)
+      TEST_DB_USERNAME: ${DB_USERNAME}
+      TEST_DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # İleride deploy için
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
+
 volumes:
   db-data:
   uploads:
+  jenkins_home:

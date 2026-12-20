@@ -1,0 +1,36 @@
+# Jenkins Configuration as Code. Gizli değerler ortam değişkenlerinden gelir (.env).
+jenkins:
+  systemMessage: "TeamTime CI"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_URL_EXTERNAL}"
+
+jobs:
+  - script: |
+      pipelineJob('TeamTime') {
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/Nisayakar/TeamTime.git') }
+                // Joker (*/main) kullanılmaz: o durumda pollSCM workspace ister,
+                // cleanWs() sonrasında her yoklamada boşuna build başlatır.
+                branch('refs/heads/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight()
+          }
+        }
+      }
