@@ -79,34 +79,14 @@ pipeline {
                     fi
                 '''
 
-                // Kodunda H2 adresi sabit olan sınıflar ortam değişkeniyle PostgreSQL'e
-                // yönlendirilemez; bu yüzden iki grup ayrı ayrı çalıştırılır. Bir sınıftan
-                // H2 ayarı kaldırılınca kendiliğinden PostgreSQL grubuna geçer.
+                // Testler DB_URL, DB_USERNAME, DB_PASSWORD değişkenlerini okur (GitHub Actions ile aynı)
                 dir('backend') {
                     sh '''
                         set +x   # şifre build loguna yazılmasın
-                        cd src/test/java
-                        pg=$(grep -L 'jdbc:h2' com/teamtime/integration/*.java | sed 's/\\.java$//' | paste -sd, -)
-                        h2=$(grep -l 'jdbc:h2' com/teamtime/integration/*.java | sed 's/\\.java$//' | paste -sd, -)
-                        cd ../../..
-                        sonuc=0
-
-                        if [ -n "$pg" ]; then
-                            echo "PostgreSQL ($TEST_DB_NAME) ile çalışan sınıflar: $pg"
-                            SPRING_DATASOURCE_URL="jdbc:postgresql://db:5432/$TEST_DB_NAME" \\
-                            SPRING_DATASOURCE_USERNAME="$TEST_DB_USERNAME" \\
-                            SPRING_DATASOURCE_PASSWORD="$TEST_DB_PASSWORD" \\
-                            SPRING_DATASOURCE_DRIVERCLASSNAME=org.postgresql.Driver \\
-                            SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.PostgreSQLDialect \\
-                                mvn -B test -Dtest="$pg" -Dsurefire.failIfNoSpecifiedTests=false || sonuc=1
-                        fi
-
-                        if [ -n "$h2" ]; then
-                            echo "Kodunda H2 sabit olan sınıflar: $h2"
-                            mvn -B test -Dtest="$h2" -Dsurefire.failIfNoSpecifiedTests=false || sonuc=1
-                        fi
-
-                        exit $sonuc
+                        DB_URL="jdbc:postgresql://db:5432/$TEST_DB_NAME" \\
+                        DB_USERNAME="$TEST_DB_USERNAME" \\
+                        DB_PASSWORD="$TEST_DB_PASSWORD" \\
+                            mvn -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
                     '''
                 }
             }
