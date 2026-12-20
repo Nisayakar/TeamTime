@@ -34,6 +34,8 @@ public class PasswordResetRequest {
     @Column(nullable = false)
     private Instant resendAvailableAt;
 
+    private Instant lockedUntil;
+
     @Column(nullable = false)
     private boolean verified;
 
@@ -105,6 +107,14 @@ public class PasswordResetRequest {
 
     public void setVerified(boolean verified) {
         this.verified = verified;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntil;
+    }
+
+    public void setLockedUntil(Instant lockedUntil) {
+        this.lockedUntil = lockedUntil;
     }
 
     public Instant getCreatedAt() {

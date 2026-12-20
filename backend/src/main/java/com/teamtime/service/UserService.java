@@ -63,6 +63,7 @@ public class UserService {
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int CODE_EXPIRATION_MINUTES = 10;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
+    private static final int LOCK_MINUTES = 15;
 
     private final UserRepository userRepository;
     private final PendingRegistrationRepository pendingRegistrationRepository;
@@ -149,9 +150,14 @@ public class UserService {
             throw new DuplicateEmailException("Bu email adresi ile kayıtlı bir kullanıcı zaten var");
         }
 
+        PendingRegistration existingPending = pendingRegistrationRepository.findByEmail(email).orElse(null);
+        if (existingPending != null) {
+            requireNotLocked(existingPending.getFailedAttempts(), existingPending.getLockedUntil());
+            requireCooldownPassed(existingPending.getResendAvailableAt());
+        }
+
         if (userRepository.existsByUsernameIgnoreCase(username) || pendingRegistrationRepository.existsByUsernameIgnoreCase(username)) {
             // Check if there is an expired pending registration blocking it
-            PendingRegistration existingPending = pendingRegistrationRepository.findByEmail(email).orElse(null);
             if (existingPending != null && existingPending.getUsername().equalsIgnoreCase(username) && existingPending.getExpiresAt().isBefore(Instant.now())) {
                 // It's the same user trying again, let it pass
             } else {
@@ -160,9 +166,7 @@ public class UserService {
         }
 
         String code = verificationCodeGenerator.generateSixDigitCode();
-        PendingRegistration pendingRegistration = pendingRegistrationRepository
-                .findByEmail(email)
-                .orElseGet(PendingRegistration::new);
+        PendingRegistration pendingRegistration = existingPending != null ? existingPending : new PendingRegistration();
 
         pendingRegistration.setFirstName(request.getFirstName().trim());
         pendingRegistration.setLastName(request.getLastName().trim());
@@ -201,6 +205,9 @@ public class UserService {
 
         if (!verificationCodeHashService.matches(email, request.getCode(), pendingRegistration.getVerificationCodeHash())) {
             pendingRegistration.setFailedAttempts(pendingRegistration.getFailedAttempts() + 1);
+            if (pendingRegistration.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                pendingRegistration.setLockedUntil(lockDeadline());
+            }
             pendingRegistrationRepository.save(pendingRegistration);
             throw new VerificationCodeException("Doğrulama kodu geçersiz");
         }
@@ -234,11 +241,8 @@ public class UserService {
                 .findByEmail(email)
                 .orElseThrow(() -> new VerificationCodeException("Doğrulama kaydı bulunamadı"));
 
-        Instant now = Instant.now();
-
-        if (pendingRegistration.getResendAvailableAt().isAfter(now)) {
-            throw new ResendCooldownException("Yeni doğrulama kodu istemek için lütfen bekleyin");
-        }
+        requireNotLocked(pendingRegistration.getFailedAttempts(), pendingRegistration.getLockedUntil());
+        requireCooldownPassed(pendingRegistration.getResendAvailableAt());
 
         String code = verificationCodeGenerator.generateSixDigitCode();
         updateVerificationCode(pendingRegistration, code);
@@ -258,10 +262,17 @@ public class UserService {
             return neutralPasswordResetMessage();
         }
 
-        String code = verificationCodeGenerator.generateSixDigitCode();
         PasswordResetRequest resetRequest = passwordResetRequestRepository
                 .findByEmail(email)
-                .orElseGet(PasswordResetRequest::new);
+                .orElse(null);
+        if (resetRequest != null) {
+            requireNotLocked(resetRequest.getFailedAttempts(), resetRequest.getLockedUntil());
+            requireCooldownPassed(resetRequest.getResendAvailableAt());
+        } else {
+            resetRequest = new PasswordResetRequest();
+        }
+
+        String code = verificationCodeGenerator.generateSixDigitCode();
 
         resetRequest.setEmail(email);
         updatePasswordResetCode(resetRequest, code);
@@ -288,6 +299,9 @@ public class UserService {
 
         if (!verificationCodeHashService.matches(email, request.getCode(), resetRequest.getVerificationCodeHash())) {
             resetRequest.setFailedAttempts(resetRequest.getFailedAttempts() + 1);
+            if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                resetRequest.setLockedUntil(lockDeadline());
+            }
             passwordResetRequestRepository.save(resetRequest);
             throw new VerificationCodeException("Doğrulama kodu geçersiz");
         }
@@ -298,7 +312,7 @@ public class UserService {
         return "Doğrulama kodu onaylandı";
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = VerificationCodeException.class)
     public String resetPassword(ResetPasswordRequest request) {
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException("Şifreler uyuşmuyor");
@@ -307,6 +321,10 @@ public class UserService {
         String email = normalizeEmail(request.getEmail());
         PasswordResetRequest resetRequest = findPasswordResetRequest(email);
         Instant now = Instant.now();
+
+        if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            throw new TooManyVerificationAttemptsException("Çok fazla hatalı doğrulama denemesi yapıldı");
+        }
 
         if (!resetRequest.isVerified()) {
             throw new VerificationCodeException("Şifre sıfırlama kodu doğrulanmalı");
@@ -318,6 +336,15 @@ public class UserService {
 
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new VerificationCodeException("Şifre sıfırlama isteği geçersiz"));
+
+        if (!verificationCodeHashService.matches(email, request.getCode(), resetRequest.getVerificationCodeHash())) {
+            resetRequest.setFailedAttempts(resetRequest.getFailedAttempts() + 1);
+            if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                resetRequest.setLockedUntil(lockDeadline());
+            }
+            passwordResetRequestRepository.save(resetRequest);
+            throw new VerificationCodeException("Doğrulama kodu geçersiz");
+        }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
@@ -342,11 +369,8 @@ public class UserService {
             return requestPasswordResetCode(request);
         }
 
-        Instant now = Instant.now();
-
-        if (resetRequest.getResendAvailableAt().isAfter(now)) {
-            throw new ResendCooldownException("Yeni doğrulama kodu istemek için lütfen bekleyin");
-        }
+        requireNotLocked(resetRequest.getFailedAttempts(), resetRequest.getLockedUntil());
+        requireCooldownPassed(resetRequest.getResendAvailableAt());
 
         String code = verificationCodeGenerator.generateSixDigitCode();
         updatePasswordResetCode(resetRequest, code);
@@ -454,14 +478,14 @@ public class UserService {
     public String requestEmailChangeCode(Long userId, EmailChangeCodeRequest request) {
         User user = findUserById(userId);
         String newEmail = validateNewEmail(user, request.getEmail());
-        Instant now = Instant.now();
 
         EmailChangeRequest emailChangeRequest = emailChangeRequestRepository
                 .findByUserIdAndNewEmailIgnoreCase(userId, newEmail)
                 .orElseGet(EmailChangeRequest::new);
 
-        if (emailChangeRequest.getId() != null && emailChangeRequest.getResendAvailableAt().isAfter(now)) {
-            throw new ResendCooldownException("Yeni doğrulama kodu istemek için lütfen bekleyin");
+        requireNotLocked(emailChangeRequest.getFailedAttempts(), emailChangeRequest.getLockedUntil());
+        if (emailChangeRequest.getId() != null) {
+            requireCooldownPassed(emailChangeRequest.getResendAvailableAt());
         }
 
         String code = verificationCodeGenerator.generateSixDigitCode();
@@ -480,11 +504,8 @@ public class UserService {
         User user = findUserById(userId);
         String newEmail = validateNewEmail(user, request.getEmail());
         EmailChangeRequest emailChangeRequest = findEmailChangeRequest(userId, newEmail);
-        Instant now = Instant.now();
-
-        if (emailChangeRequest.getResendAvailableAt().isAfter(now)) {
-            throw new ResendCooldownException("Yeni doğrulama kodu istemek için lütfen bekleyin");
-        }
+        requireNotLocked(emailChangeRequest.getFailedAttempts(), emailChangeRequest.getLockedUntil());
+        requireCooldownPassed(emailChangeRequest.getResendAvailableAt());
 
         String code = verificationCodeGenerator.generateSixDigitCode();
         updateEmailChangeCode(emailChangeRequest, newEmail, code);
@@ -512,6 +533,9 @@ public class UserService {
 
         if (!verificationCodeHashService.matches(newEmail, request.getCode(), emailChangeRequest.getVerificationCodeHash())) {
             emailChangeRequest.setFailedAttempts(emailChangeRequest.getFailedAttempts() + 1);
+            if (emailChangeRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                emailChangeRequest.setLockedUntil(lockDeadline());
+            }
             emailChangeRequestRepository.save(emailChangeRequest);
             throw new VerificationCodeException("Doğrulama kodu geçersiz");
         }
@@ -725,7 +749,11 @@ public class UserService {
         Instant now = Instant.now();
         pendingRegistration.setVerificationCodeHash(verificationCodeHashService.hash(pendingRegistration.getEmail(), code));
         pendingRegistration.setExpiresAt(now.plus(CODE_EXPIRATION_MINUTES, ChronoUnit.MINUTES));
-        pendingRegistration.setFailedAttempts(0);
+        // Sayaç yalnızca kilit süresi dolduktan sonra sıfırlanır (kilit çağırandan önce kontrol edilir).
+        if (pendingRegistration.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            pendingRegistration.setFailedAttempts(0);
+            pendingRegistration.setLockedUntil(null);
+        }
         pendingRegistration.setResendAvailableAt(now.plus(RESEND_COOLDOWN_SECONDS, ChronoUnit.SECONDS));
     }
 
@@ -733,7 +761,11 @@ public class UserService {
         Instant now = Instant.now();
         resetRequest.setVerificationCodeHash(verificationCodeHashService.hash(resetRequest.getEmail(), code));
         resetRequest.setExpiresAt(now.plus(CODE_EXPIRATION_MINUTES, ChronoUnit.MINUTES));
-        resetRequest.setFailedAttempts(0);
+        // Sayaç yalnızca kilit süresi dolduktan sonra sıfırlanır (kilit çağırandan önce kontrol edilir).
+        if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            resetRequest.setFailedAttempts(0);
+            resetRequest.setLockedUntil(null);
+        }
         resetRequest.setResendAvailableAt(now.plus(RESEND_COOLDOWN_SECONDS, ChronoUnit.SECONDS));
         resetRequest.setVerified(false);
     }
@@ -742,8 +774,28 @@ public class UserService {
         Instant now = Instant.now();
         emailChangeRequest.setVerificationCodeHash(verificationCodeHashService.hash(newEmail, code));
         emailChangeRequest.setExpiresAt(now.plus(CODE_EXPIRATION_MINUTES, ChronoUnit.MINUTES));
-        emailChangeRequest.setFailedAttempts(0);
+        // Sayaç yalnızca kilit süresi dolduktan sonra sıfırlanır (kilit çağırandan önce kontrol edilir).
+        if (emailChangeRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            emailChangeRequest.setFailedAttempts(0);
+            emailChangeRequest.setLockedUntil(null);
+        }
         emailChangeRequest.setResendAvailableAt(now.plus(RESEND_COOLDOWN_SECONDS, ChronoUnit.SECONDS));
+    }
+
+    private void requireNotLocked(int failedAttempts, Instant lockedUntil) {
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS && lockedUntil != null && lockedUntil.isAfter(Instant.now())) {
+            throw new TooManyVerificationAttemptsException("Çok fazla hatalı doğrulama denemesi yapıldı");
+        }
+    }
+
+    private void requireCooldownPassed(Instant resendAvailableAt) {
+        if (resendAvailableAt.isAfter(Instant.now())) {
+            throw new ResendCooldownException("Yeni doğrulama kodu istemek için lütfen bekleyin");
+        }
+    }
+
+    private Instant lockDeadline() {
+        return Instant.now().plus(LOCK_MINUTES, ChronoUnit.MINUTES);
     }
 
     private EmailChangeRequest findEmailChangeRequest(Long userId, String newEmail) {

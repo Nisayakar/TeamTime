@@ -45,6 +45,8 @@ public class EmailChangeRequest {
     @Column(nullable = false)
     private Instant resendAvailableAt;
 
+    private Instant lockedUntil;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -113,6 +115,14 @@ public class EmailChangeRequest {
 
     public void setResendAvailableAt(Instant resendAvailableAt) {
         this.resendAvailableAt = resendAvailableAt;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntil;
+    }
+
+    public void setLockedUntil(Instant lockedUntil) {
+        this.lockedUntil = lockedUntil;
     }
 
     public Instant getCreatedAt() {
