@@ -148,6 +148,7 @@ function ForgotPassword() {
                 method: "POST",
                 body: JSON.stringify({
                     email: submittedEmail,
+                    code,
                     newPassword,
                     confirmPassword
                 })

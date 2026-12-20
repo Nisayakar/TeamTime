@@ -90,10 +90,11 @@ describe("ForgotPassword page", () => {
 
     it("redirects to login after successful reset and does not write password or code to storage", async () => {
         const user = userEvent.setup();
-        vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+        const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockTextResponse("request ok"))
             .mockResolvedValueOnce(mockTextResponse("verify ok"))
-            .mockResolvedValueOnce(mockTextResponse("reset ok")));
+            .mockResolvedValueOnce(mockTextResponse("reset ok"));
+        vi.stubGlobal("fetch", fetchMock);
 
         renderWithProviders(
             <Routes>
@@ -112,6 +113,18 @@ describe("ForgotPassword page", () => {
         await user.click(screen.getByRole("button", { name: "Şifreyi Güncelle" }));
 
         await waitFor(() => expect(screen.getByRole("heading", { name: "Giriş Yap" })).toBeInTheDocument(), { timeout: 2500 });
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            expect.stringContaining("/auth/password/reset"),
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({
+                    email: "ayse@example.com",
+                    code: "004271",
+                    newPassword: "newsecret",
+                    confirmPassword: "newsecret"
+                })
+            })
+        );
         expect(localStorage.getItem("token")).toBeNull();
         expect(localStorage.getItem("user")).toBeNull();
         expect(localStorage.length).toBe(0);
