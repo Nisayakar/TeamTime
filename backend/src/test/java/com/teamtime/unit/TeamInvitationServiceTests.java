@@ -15,8 +15,12 @@ import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.service.NotificationService;
 import com.teamtime.service.TeamInvitationService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -24,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +49,7 @@ class TeamInvitationServiceTests {
     private static final Long HEDEF_ID = 2L;
     private static final Long TAKIM_ID = 10L;
     private static final Long DAVET_ID = 50L;
+    private static final String TURKCE_LOCALE = "turkceLocale";
 
     @Mock
     private TeamInvitationRepository davetDeposu;
@@ -62,6 +68,21 @@ class TeamInvitationServiceTests {
 
     @InjectMocks
     private TeamInvitationService davetServisi;
+
+    private Locale eskiLocale;
+
+    @BeforeEach
+    void turkceLocaleAyarla(TestInfo testBilgisi) {
+        eskiLocale = Locale.getDefault();
+        if (testBilgisi.getTags().contains(TURKCE_LOCALE)) {
+            Locale.setDefault(new Locale("tr", "TR"));
+        }
+    }
+
+    @AfterEach
+    void localeGeriYukle() {
+        Locale.setDefault(eskiLocale);
+    }
 
     @Test
     @DisplayName("createInvitations: boş veya null listede hiçbir şey yapılmaz")
@@ -696,6 +717,39 @@ class TeamInvitationServiceTests {
         assertEquals("Ali Kaya", yanitlar.get(0).getInvitedUserFullName());
     }
 
+
+    @Test
+    @Tag(TURKCE_LOCALE)
+    @DisplayName("revokeInvitation: Türkçe locale'de rolü küçük harfli admin olan üye daveti geri çeker")
+    void kucukHarfliYoneticiDavetiGeriCeker() {
+        // Hazırla
+        TeamInvitation davet = davetHazirla(TeamInvitationStatus.PENDING);
+        uyelikHazirla(KULLANICI_ID, "admin");
+
+        // Çalıştır
+        davetServisi.revokeInvitation(DAVET_ID, KULLANICI_ID);
+
+        // Kontrol et
+        verify(davetDeposu).delete(davet);
+        verify(bildirimServisi).cleanupPendingInvitationNotification(HEDEF_ID, TAKIM_ID);
+    }
+
+    @Test
+    @Tag(TURKCE_LOCALE)
+    @DisplayName("getTeamPendingInvitations: Türkçe locale'de rolü küçük harfli admin olan üye davetleri görür")
+    void kucukHarfliYoneticiTakimDavetleriniGorur() {
+        // Hazırla
+        when(takimDeposu.existsById(TAKIM_ID)).thenReturn(true);
+        uyelikHazirla(KULLANICI_ID, "admin");
+        when(davetDeposu.findByTeamIdAndStatus(TAKIM_ID, TeamInvitationStatus.PENDING))
+                .thenReturn(List.of(davetOlustur(TeamInvitationStatus.PENDING)));
+
+        // Çalıştır
+        List<TeamInvitationResponse> yanitlar = davetServisi.getTeamPendingInvitations(TAKIM_ID, KULLANICI_ID);
+
+        // Kontrol et
+        assertEquals(1, yanitlar.size());
+    }
 
     private User kullaniciOlustur(Long id) {
         User kullanici = new User();
