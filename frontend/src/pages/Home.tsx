@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { useForm } from "@formspree/react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
+import ContactForm from "../components/ContactForm";
 import "./Home.css";
 
 const features = [
@@ -83,12 +83,6 @@ function Home() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
     const [hasFeatureDeckChanged, setHasFeatureDeckChanged] = useState(false);
-    const [contactFields, setContactFields] = useState({
-        name: "",
-        email: "",
-        subject: "",
-        message: "",
-    });
     const activeFeatureIndexRef = useRef(0);
     const featureHoverDelayRef = useRef<number | null>(null);
     const featureHoverRepeatRef = useRef<number | null>(null);
@@ -97,7 +91,6 @@ function Home() {
     const featureItems = useMemo(() => featureDeckItems, []);
     const contactEmail = import.meta.env.VITE_CONTACT_EMAIL;
     const formspreeFormId = import.meta.env.VITE_FORMSPREE_FORM_ID;
-    const [contactState, submitContactForm] = useForm(formspreeFormId);
 
     const clearFeatureDeckTimers = useCallback(() => {
         if (featureHoverDelayRef.current !== null) {
@@ -116,26 +109,6 @@ function Home() {
     useEffect(() => {
         activeFeatureIndexRef.current = activeFeatureIndex;
     }, [activeFeatureIndex]);
-
-    useEffect(() => {
-        if (contactState.succeeded) {
-            setContactFields({
-                name: "",
-                email: "",
-                subject: "",
-                message: "",
-            });
-        }
-    }, [contactState.succeeded]);
-
-    function handleContactFieldChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
-        const { name, value } = event.target;
-
-        setContactFields((current) => ({
-            ...current,
-            [name]: value,
-        }));
-    }
 
     function canUseFeatureDeckHover() {
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -395,86 +368,19 @@ function Home() {
                             </div>
                         </div>
 
-                        <form className="template-contact-form" onSubmit={submitContactForm}>
-                            <div className="template-contact-form-fields">
-                                <div className="template-contact-row">
-                                    <div className="template-field">
-                                        <label htmlFor="contact-name">Ad Soyad</label>
-                                        <input
-                                            id="contact-name"
-                                            name="name"
-                                            type="text"
-                                            value={contactFields.name}
-                                            onChange={handleContactFieldChange}
-                                            autoComplete="name"
-                                            placeholder="Ayşe Demir"
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className="template-field">
-                                        <label htmlFor="contact-email">E-posta</label>
-                                        <input
-                                            id="contact-email"
-                                            name="email"
-                                            type="email"
-                                            value={contactFields.email}
-                                            onChange={handleContactFieldChange}
-                                            autoComplete="email"
-                                            placeholder="ayse.demir@example.com"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="template-field">
-                                    <label htmlFor="contact-subject">Konu</label>
-                                    <select
-                                        id="contact-subject"
-                                        name="subject"
-                                        value={contactFields.subject}
-                                        onChange={handleContactFieldChange}
-                                        required
-                                    >
-                                        <option value="" disabled>Bir konu seçin</option>
-                                        <option value="Soru">Soru</option>
-                                        <option value="Öneri">Öneri</option>
-                                        <option value="İş birliği">İş birliği</option>
-                                        <option value="Teknik destek">Teknik destek</option>
-                                        <option value="Diğer">Diğer</option>
-                                    </select>
-                                </div>
-
-                                <div className="template-field">
-                                    <label htmlFor="contact-message">Mesaj</label>
-                                    <textarea
-                                        id="contact-message"
-                                        name="message"
-                                        value={contactFields.message}
-                                        onChange={handleContactFieldChange}
-                                        placeholder="Size nasıl yardımcı olabiliriz?"
-                                        required
-                                    />
+                        {formspreeFormId ? (
+                            <ContactForm formId={formspreeFormId} />
+                        ) : (
+                            <div className="template-contact-form">
+                                <div className="template-contact-feedback">
+                                    {contactEmail ? (
+                                        <p>Bize <a href={`mailto:${contactEmail}`}>{contactEmail}</a> adresinden ulaşabilirsiniz.</p>
+                                    ) : (
+                                        <p>İletişim formu şu anda kullanılamıyor.</p>
+                                    )}
                                 </div>
                             </div>
-
-                            <div className="template-contact-actions">
-                                <p>Bilgileriniz gizlilik standartlarımıza uygun olarak işlenmektedir.</p>
-                                <button className="template-send-button" type="submit" disabled={contactState.submitting}>
-                                    <span>{contactState.submitting ? "Gönderiliyor..." : "Mesaj Gönder"}</span>
-                                    <span aria-hidden="true">→</span>
-                                </button>
-                            </div>
-
-                            <div className="template-contact-feedback" aria-live="polite">
-                                {contactState.succeeded && (
-                                    <p className="success">Mesajınız başarıyla gönderildi. En kısa sürede size dönüş yapacağız.</p>
-                                )}
-                                {!contactState.succeeded && contactState.errors && (
-                                    <p className="error">Mesaj gönderilemedi. Lütfen tekrar deneyin veya doğrudan e-posta gönderin.</p>
-                                )}
-                            </div>
-                        </form>
+                        )}
                     </div>
                 </div>
             </section>
@@ -509,7 +415,7 @@ function Home() {
                         <div>
                             <h3>İLETİŞİM</h3>
                             <ul>
-                                <li><a href={`mailto:${contactEmail}`}>{contactEmail}</a></li>
+                                {contactEmail && <li><a href={`mailto:${contactEmail}`}>{contactEmail}</a></li>}
                                 <li>TeamTime destek ve iletişim</li>
                                 <li>Proje, görev ve ekip yönetimi</li>
                             </ul>
