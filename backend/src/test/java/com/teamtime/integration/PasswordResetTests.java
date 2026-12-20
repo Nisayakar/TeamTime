@@ -174,7 +174,7 @@ class PasswordResetTests {
         userService.requestPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
         userService.verifyPasswordResetCode(new VerifyPasswordResetCodeRequest("ayse@example.com", "123456"));
 
-        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret"));
+        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret", "123456"));
 
         User user = userRepository.findByEmailIgnoreCase("ayse@example.com").orElseThrow();
         assertThat(user.getPassword()).isNotEqualTo("newsecret");
@@ -185,7 +185,7 @@ class PasswordResetTests {
     void resetWithoutVerificationIsRejected() {
         userService.requestPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
 
-        assertThatThrownBy(() -> userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret")))
+        assertThatThrownBy(() -> userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret", "123456")))
                 .isInstanceOf(VerificationCodeException.class);
     }
 
@@ -194,7 +194,7 @@ class PasswordResetTests {
         userService.requestPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
         userService.verifyPasswordResetCode(new VerifyPasswordResetCodeRequest("ayse@example.com", "123456"));
 
-        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret"));
+        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret", "123456"));
 
         assertThat(passwordResetRequestRepository.count()).isZero();
     }
@@ -203,7 +203,7 @@ class PasswordResetTests {
     void loginWorksWithNewPasswordAndFailsWithOldPassword() {
         userService.requestPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
         userService.verifyPasswordResetCode(new VerifyPasswordResetCodeRequest("ayse@example.com", "123456"));
-        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret"));
+        userService.resetPassword(new ResetPasswordRequest("ayse@example.com", "newsecret", "newsecret", "123456"));
 
         assertThat(userService.login(new LoginRequest("ayse@example.com", "newsecret")).getToken()).isNotBlank();
         assertThatThrownBy(() -> userService.login(new LoginRequest("ayse@example.com", "oldsecret")))

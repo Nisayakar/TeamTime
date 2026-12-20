@@ -210,7 +210,7 @@ class UserServiceTests {
     }
 
     @Test
-    @DisplayName("requestRegistrationCode: aynı e-postanın bekleyen kaydı güncellenir ve deneme sayacı sıfırlanır")
+    @DisplayName("requestRegistrationCode: aynı e-postanın bekleyen kaydı güncellenir, deneme sayacı korunur")
     void mevcutBekleyenKayitGuncellenir() {
         // Hazırla
         kodUretimiHazirla();
@@ -224,7 +224,7 @@ class UserServiceTests {
         // Kontrol et
         assertSame(mevcut, kaydedilenBekleyenKayit());
         assertEquals("yeniad", mevcut.getUsername());
-        assertEquals(0, mevcut.getFailedAttempts());
+        assertEquals(3, mevcut.getFailedAttempts());
     }
 
     @Test
@@ -458,7 +458,7 @@ class UserServiceTests {
 
         // Kontrol et
         assertEquals(OZET, kayit.getVerificationCodeHash());
-        assertEquals(0, kayit.getFailedAttempts());
+        assertEquals(3, kayit.getFailedAttempts());
         verify(bekleyenKayitDeposu).save(kayit);
         verify(postaServisi).sendVerificationCode(EPOSTA, KOD);
     }
@@ -600,7 +600,7 @@ class UserServiceTests {
 
         // Kontrol et
         assertFalse(istek.isVerified());
-        assertEquals(0, istek.getFailedAttempts());
+        assertEquals(4, istek.getFailedAttempts());
         verify(sifirlamaDeposu).save(istek);
     }
 
@@ -704,6 +704,7 @@ class UserServiceTests {
         PasswordResetRequest istek = sifirlamaIstegiHazirla();
         istek.setVerified(true);
         User kullanici = kullaniciEpostaIleBulunur();
+        when(kodOzetleyici.matches(EPOSTA, KOD, OZET)).thenReturn(true);
         when(sifreleyici.encode("yeniParola")).thenReturn("yeniSifreli");
 
         // Çalıştır
@@ -1477,6 +1478,129 @@ class UserServiceTests {
         verify(epostaDegisimDeposu).save(istek);
     }
 
+    // ---------------- kod güvenliği: bekleme süresi, kilit, kodlu sıfırlama ----------------
+
+    @Test
+    @DisplayName("resetPassword: yanlış kodla şifre değişmez ve deneme sayacı artar")
+    void yanlisKodlaSifreDegismez() {
+        // Hazırla
+        PasswordResetRequest istek = sifirlamaIstegiHazirla();
+        istek.setVerified(true);
+        istek.setFailedAttempts(4);
+        User kullanici = kullaniciEpostaIleBulunur();
+        when(kodOzetleyici.matches(EPOSTA, KOD, OZET)).thenReturn(false);
+        Instant once = Instant.now();
+
+        // Çalıştır
+        assertThrows(VerificationCodeException.class,
+                () -> kullaniciServisi.resetPassword(sifreIstegi("yeniParola", "yeniParola")));
+
+        // Kontrol et
+        assertEquals(5, istek.getFailedAttempts());
+        assertFalse(istek.getLockedUntil().isBefore(once.plusSeconds(900)));
+        assertEquals("sifreli", kullanici.getPassword());
+        verify(sifirlamaDeposu).save(istek);
+        verifyNoInteractions(sifreleyici);
+    }
+
+    @Test
+    @DisplayName("resetPassword: deneme sınırı dolmuşsa kod hiç kontrol edilmez")
+    void kilitliIstekleSifreDegismez() {
+        // Hazırla
+        PasswordResetRequest istek = sifirlamaIstegiHazirla();
+        istek.setVerified(true);
+        istek.setFailedAttempts(5);
+
+        // Çalıştır
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.resetPassword(sifreIstegi("yeniParola", "yeniParola")));
+
+        // Kontrol et
+        verifyNoInteractions(kodOzetleyici, sifreleyici);
+    }
+
+    @Test
+    @DisplayName("requestPasswordResetCode: bekleme süresi dolmadan yeni kod üretilmez")
+    void sifirlamaIsteginceBeklemeSuresiUygulanir() {
+        // Hazırla
+        kullaniciEpostaIleBulunur();
+        sifirlamaIstegiHazirla().setResendAvailableAt(Instant.now().plusSeconds(30));
+
+        // Çalıştır
+        assertThrows(ResendCooldownException.class,
+                () -> kullaniciServisi.requestPasswordResetCode(new PasswordResetCodeRequest(EPOSTA)));
+
+        // Kontrol et
+        verifyNoInteractions(kodUretici, postaServisi);
+    }
+
+    @Test
+    @DisplayName("requestRegistrationCode: kullanıcı adı değişse de bekleme süresi uygulanır")
+    void farkliKullaniciAdiBeklemeSuresiniAsamaz() {
+        // Hazırla
+        bekleyenKayitHazirla().setResendAvailableAt(Instant.now().plusSeconds(30));
+
+        // Çalıştır
+        assertThrows(ResendCooldownException.class,
+                () -> kullaniciServisi.requestRegistrationCode(kayitIstegi("yeniad")));
+
+        // Kontrol et
+        verifyNoInteractions(kodUretici, postaServisi);
+    }
+
+    @Test
+    @DisplayName("Kilit süresince sıfırlama, kayıt ve e-posta değiştirme için yeni kod verilmez")
+    void kilitSuresinceYeniKodVerilmez() {
+        // Hazırla
+        kullaniciEpostaIleBulunur();
+        kullaniciHazirla();
+        when(kullaniciDeposu.existsByEmailIgnoreCase(any())).thenReturn(false);
+        Instant kilit = Instant.now().plusSeconds(600);
+        PasswordResetRequest sifirlama = sifirlamaIstegiHazirla();
+        sifirlama.setFailedAttempts(5);
+        sifirlama.setLockedUntil(kilit);
+        PendingRegistration kayit = bekleyenKayitHazirla();
+        kayit.setFailedAttempts(5);
+        kayit.setLockedUntil(kilit);
+        EmailChangeRequest degisim = epostaIstegiHazirla();
+        degisim.setFailedAttempts(5);
+        degisim.setLockedUntil(kilit);
+
+        // Çalıştır
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.requestPasswordResetCode(new PasswordResetCodeRequest(EPOSTA)));
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.requestRegistrationCode(kayitIstegi("yeniad")));
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.resendRegistrationCode(new ResendRegistrationCodeRequest(EPOSTA)));
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.requestEmailChangeCode(KULLANICI_ID, new EmailChangeCodeRequest(YENI_EPOSTA)));
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.resendEmailChangeCode(KULLANICI_ID, new EmailChangeCodeRequest(YENI_EPOSTA)));
+
+        // Kontrol et
+        verifyNoInteractions(kodUretici, postaServisi);
+    }
+
+    @Test
+    @DisplayName("requestPasswordResetCode: kilit süresi dolunca yeni kod verilir ve sayaç sıfırlanır")
+    void kilitBitinceSayacSifirlanir() {
+        // Hazırla
+        kullaniciEpostaIleBulunur();
+        PasswordResetRequest istek = sifirlamaIstegiHazirla();
+        istek.setFailedAttempts(5);
+        istek.setLockedUntil(Instant.now().minusSeconds(1));
+        yeniKodHazirla(EPOSTA);
+
+        // Çalıştır
+        kullaniciServisi.requestPasswordResetCode(new PasswordResetCodeRequest(EPOSTA));
+
+        // Kontrol et
+        assertEquals(0, istek.getFailedAttempts());
+        assertNull(istek.getLockedUntil());
+        verify(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
+    }
+
     // ---------------- hesap silme ----------------
 
     @Test
@@ -1684,7 +1808,7 @@ class UserServiceTests {
 
     @Test
     @DisplayName("deleteProfile: profil resmi diskten silinir")
-    void profilResmiSilinir() {
+    void hesapSilinirkenProfilResmiSilinir() {
         // Hazırla
         User kullanici = kullaniciHazirla();
         kullanici.setProfileImagePath("resim.png");
@@ -1779,7 +1903,7 @@ class UserServiceTests {
     }
 
     private ResetPasswordRequest sifreIstegi(String sifre, String tekrar) {
-        return new ResetPasswordRequest(EPOSTA, sifre, tekrar);
+        return new ResetPasswordRequest(EPOSTA, sifre, tekrar, KOD);
     }
 
     private String tarafsizMesaj() {
