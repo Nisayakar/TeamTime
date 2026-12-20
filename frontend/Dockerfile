@@ -1,0 +1,20 @@
+# 1. aşama: derleme
+FROM node:20 AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Vite değişkenleri derleme anında gömülür. /api: nginx üzerinden aynı origin.
+ARG VITE_API_BASE_URL=/api
+ARG VITE_FORMSPREE_FORM_ID=
+ARG VITE_CONTACT_EMAIL=
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_FORMSPREE_FORM_ID=$VITE_FORMSPREE_FORM_ID \
+    VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
+RUN npm run build
+
+# 2. aşama: sunum
+FROM nginx:alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
