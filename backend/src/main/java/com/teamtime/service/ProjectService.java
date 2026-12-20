@@ -21,6 +21,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.PageRequest;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -97,6 +98,13 @@ public class ProjectService {
 
         if (request.getTeamId() != null && !request.getTeamId().equals(project.getTeamId())) {
             throw new ConflictException("Projenin takım bağlantısı güncelleme sırasında değiştirilemez");
+        }
+
+        LocalDate startDate = request.getStartDate() != null ? request.getStartDate() : project.getStartDate();
+        LocalDate endDate = request.getEndDate() != null ? request.getEndDate() : project.getEndDate();
+
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("Bitiş tarihi başlangıç tarihinden önce olamaz");
         }
 
         if (request.getProjectName() != null) {
