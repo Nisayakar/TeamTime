@@ -19,6 +19,7 @@ import com.teamtime.entity.EmailChangeRequest;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.PendingRegistration;
 import com.teamtime.entity.Project;
+import com.teamtime.entity.Task;
 import com.teamtime.entity.Team;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.User;
@@ -35,13 +36,17 @@ import com.teamtime.repository.NotificationRepository;
 import com.teamtime.repository.PasswordResetRequestRepository;
 import com.teamtime.repository.PendingRegistrationRepository;
 import com.teamtime.repository.ProjectRepository;
+import com.teamtime.repository.TaskAssignmentHistoryRepository;
+import com.teamtime.repository.TaskCommentRepository;
 import com.teamtime.repository.TaskRepository;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.security.JwtService;
 import com.teamtime.service.EmailVerificationMailService;
 import com.teamtime.service.FileStorageService;
+import com.teamtime.service.TaskAttachmentService;
 import com.teamtime.service.UserService;
 import com.teamtime.service.VerificationCodeGenerator;
 import com.teamtime.service.VerificationCodeHashService;
@@ -105,6 +110,18 @@ class UserServiceTests {
 
     @Mock
     private PendingRegistrationRepository bekleyenKayitDeposu;
+
+    @Mock
+    private TaskCommentRepository yorumDeposu;
+
+    @Mock
+    private TaskAssignmentHistoryRepository gecmisDeposu;
+
+    @Mock
+    private TeamInvitationRepository davetDeposu;
+
+    @Mock
+    private TaskAttachmentService ekServisi;
 
     @Mock
     private PasswordResetRequestRepository sifirlamaDeposu;
@@ -1606,6 +1623,80 @@ class UserServiceTests {
     }
 
     // ---------------- yardımcılar ----------------
+
+    @Test
+    @DisplayName("deleteProfile: yorum, davet, atama ve geçmiş referansları kullanıcıdan önce temizlenir")
+    void kullaniciReferanslariSilmedenOnceTemizlenir() {
+        // Hazırla
+        User kullanici = kullaniciHazirla();
+
+        // Çalıştır
+        kullaniciServisi.deleteProfile(KULLANICI_ID);
+
+        // Kontrol et
+        InOrder sira = inOrder(yorumDeposu, davetDeposu, gorevDeposu, gecmisDeposu, kullaniciDeposu);
+        sira.verify(yorumDeposu).deleteByAuthorId(KULLANICI_ID);
+        sira.verify(davetDeposu).deleteByInviterOrInvitee(KULLANICI_ID);
+        sira.verify(gorevDeposu).unassignAllFromUser(KULLANICI_ID);
+        sira.verify(gecmisDeposu).clearAssignedBy(KULLANICI_ID);
+        sira.verify(gecmisDeposu).clearAssignedTo(KULLANICI_ID);
+        sira.verify(kullaniciDeposu).delete(kullanici);
+    }
+
+    @Test
+    @DisplayName("deleteProfile: silinecek takımın davetleri takımdan önce silinir")
+    void silinecekTakiminDavetleriOnceSilinir() {
+        // Hazırla
+        kullaniciHazirla();
+        Team takim = takim(TAKIM_ID);
+        sahiplikHazirla(uyelik(KULLANICI_ID, takim, "OWNER"), List.of());
+
+        // Çalıştır
+        kullaniciServisi.deleteProfile(KULLANICI_ID);
+
+        // Kontrol et
+        InOrder sira = inOrder(davetDeposu, takimDeposu);
+        sira.verify(davetDeposu).deleteByTeamId(TAKIM_ID);
+        sira.verify(takimDeposu).delete(takim);
+    }
+
+    @Test
+    @DisplayName("deleteProfile: kişisel görevlerin ekleri görevler silinmeden önce silinir")
+    void kisiselGorevEkleriGorevlerdenOnceSilinir() {
+        // Hazırla
+        kullaniciHazirla();
+        Task ilkGorev = new Task();
+        ilkGorev.setId(100L);
+        Task ikinciGorev = new Task();
+        ikinciGorev.setId(101L);
+        when(projeDeposu.findByUserIdAndTeamIsNull(KULLANICI_ID)).thenReturn(List.of(proje(PROJE_ID, null)));
+        when(gorevDeposu.findByProjectId(PROJE_ID)).thenReturn(List.of(ilkGorev, ikinciGorev));
+
+        // Çalıştır
+        kullaniciServisi.deleteProfile(KULLANICI_ID);
+
+        // Kontrol et
+        InOrder sira = inOrder(ekServisi, gorevDeposu);
+        sira.verify(ekServisi).deleteAttachmentsForTask(100L);
+        sira.verify(ekServisi).deleteAttachmentsForTask(101L);
+        sira.verify(gorevDeposu).deleteByProjectId(PROJE_ID);
+    }
+
+    @Test
+    @DisplayName("deleteProfile: profil resmi diskten silinir")
+    void profilResmiSilinir() {
+        // Hazırla
+        User kullanici = kullaniciHazirla();
+        kullanici.setProfileImagePath("resim.png");
+
+        // Çalıştır
+        kullaniciServisi.deleteProfile(KULLANICI_ID);
+
+        // Kontrol et
+        InOrder sira = inOrder(kullaniciDeposu, dosyaServisi);
+        sira.verify(kullaniciDeposu).delete(kullanici);
+        sira.verify(dosyaServisi).deleteProfileImage("resim.png");
+    }
 
     private User kullaniciOlustur(Long id) {
         return new User(id, "Ali", "Kaya", "alikaya", EPOSTA, "sifreli");
