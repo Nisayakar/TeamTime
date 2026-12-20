@@ -42,6 +42,18 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @Query("DELETE FROM Task t WHERE t.project.id = :projectId AND t.project.user.id = :userId")
     void deleteByProjectIdAndProjectUserId(@Param("projectId") Long projectId, @Param("userId") Long userId);
 
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("""
+            update versioned Task task
+            set task.assignedUser = null,
+                task.assignmentStatus = com.teamtime.entity.AssignmentStatus.UNASSIGNED,
+                task.rejectionReason = null,
+                task.assignedAt = null,
+                task.respondedAt = null
+            where task.assignedUser.id = :userId
+            """)
+    void unassignAllFromUser(@Param("userId") Long userId);
+
     @Query("""
             select distinct task
             from Task task

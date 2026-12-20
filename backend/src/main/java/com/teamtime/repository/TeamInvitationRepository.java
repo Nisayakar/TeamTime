@@ -19,5 +19,9 @@ public interface TeamInvitationRepository extends JpaRepository<TeamInvitation, 
 
     void deleteByTeamId(Long teamId);
 
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("DELETE FROM TeamInvitation t WHERE t.invitedBy.id = :userId OR t.invitedUser.id = :userId")
+    void deleteByInviterOrInvitee(@org.springframework.data.repository.query.Param("userId") Long userId);
+
     long deleteByTeamIdAndInvitedUserIdAndStatus(Long teamId, Long invitedUserId, TeamInvitationStatus status);
 }

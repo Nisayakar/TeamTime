@@ -17,6 +17,7 @@ import com.teamtime.entity.EmailChangeRequest;
 import com.teamtime.entity.PendingRegistration;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.Project;
+import com.teamtime.entity.Task;
 import com.teamtime.entity.Team;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
@@ -33,6 +34,9 @@ import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.NotificationRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.repository.TaskAssignmentHistoryRepository;
+import com.teamtime.repository.TaskCommentRepository;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.security.JwtService;
 import com.teamtime.dto.LoginRequest;
 import com.teamtime.dto.LoginResponse;
@@ -75,6 +79,10 @@ public class UserService {
     private final TeamMemberRepository teamMemberRepository;
     private final TeamRepository teamRepository;
     private final FileStorageService fileStorageService;
+    private final TaskCommentRepository taskCommentRepository;
+    private final TaskAssignmentHistoryRepository taskAssignmentHistoryRepository;
+    private final TeamInvitationRepository teamInvitationRepository;
+    private final TaskAttachmentService taskAttachmentService;
 
     public UserService(
             UserRepository userRepository,
@@ -91,7 +99,11 @@ public class UserService {
             ProjectRepository projectRepository,
             TeamMemberRepository teamMemberRepository,
             TeamRepository teamRepository,
-            FileStorageService fileStorageService
+            FileStorageService fileStorageService,
+            TaskCommentRepository taskCommentRepository,
+            TaskAssignmentHistoryRepository taskAssignmentHistoryRepository,
+            TeamInvitationRepository teamInvitationRepository,
+            TaskAttachmentService taskAttachmentService
     ) {
         this.userRepository = userRepository;
         this.pendingRegistrationRepository = pendingRegistrationRepository;
@@ -108,6 +120,10 @@ public class UserService {
         this.teamMemberRepository = teamMemberRepository;
         this.teamRepository = teamRepository;
         this.fileStorageService = fileStorageService;
+        this.taskCommentRepository = taskCommentRepository;
+        this.taskAssignmentHistoryRepository = taskAssignmentHistoryRepository;
+        this.teamInvitationRepository = teamInvitationRepository;
+        this.taskAttachmentService = taskAttachmentService;
     }
 
     @Transactional
@@ -530,12 +546,27 @@ public class UserService {
         pendingRegistrationRepository.deleteByEmail(email);
         emailChangeRequestRepository.deleteByUserId(userId);
 
+        deleteUserReferences(userId);
+
         handleOwnedTeamsBeforeAccountDeletion(user);
         transferRemainingTeamProjectsCreatedBy(user);
         deleteNonOwnerMemberships(userId);
         deletePersonalProjects(userId);
 
+        String profileImagePath = user.getProfileImagePath();
         userRepository.delete(user);
+
+        if (profileImagePath != null) {
+            fileStorageService.deleteProfileImage(profileImagePath);
+        }
+    }
+
+    private void deleteUserReferences(Long userId) {
+        taskCommentRepository.deleteByAuthorId(userId);
+        teamInvitationRepository.deleteByInviterOrInvitee(userId);
+        taskRepository.unassignAllFromUser(userId);
+        taskAssignmentHistoryRepository.clearAssignedBy(userId);
+        taskAssignmentHistoryRepository.clearAssignedTo(userId);
     }
 
     private void handleOwnedTeamsBeforeAccountDeletion(User user) {
@@ -558,6 +589,7 @@ public class UserService {
                 throw new ConflictException("Sahibi olduğunuz ve projelere bağlı takımlar bulunduğu için hesabınız silinemiyor. Önce takım projelerini silin veya takım sahipliğini başka bir üyeye devredin.");
             } else {
                 teamMemberRepository.delete(ownerMembership);
+                teamInvitationRepository.deleteByTeamId(team.getId());
                 teamRepository.delete(team);
             }
         }
@@ -613,6 +645,9 @@ public class UserService {
         List<Project> personalProjects = projectRepository.findByUserIdAndTeamIsNull(userId);
 
         for (Project project : personalProjects) {
+            for (Task task : taskRepository.findByProjectId(project.getId())) {
+                taskAttachmentService.deleteAttachmentsForTask(task.getId());
+            }
             taskRepository.deleteByProjectId(project.getId());
             projectRepository.delete(project);
         }
