@@ -323,6 +323,28 @@ class NotificationServiceTests {
         verifyNoInteractions(bildirimDeposu, olayYayinlayici);
     }
 
+    @Test
+    @Tag(TURKCE_LOCALE)
+    @DisplayName("notifyTaskAssignment: Türkçe locale'de rolü küçük harfli admin olan yönetici kabul ve red bildirimi alır")
+    void kucukHarfliYoneticiKabulVeRedBildirimiAlir() {
+        // Hazırla
+        TeamMember yonetici = uyeOlustur(HEDEF_ID, "admin");
+        when(uyeDeposu.findByTeamId(TAKIM_ID)).thenReturn(List.of(yonetici));
+        kaydetmeyiHazirla();
+
+        // Çalıştır
+        bildirimServisi.notifyTaskAssignmentAccepted(takimOlustur(), GOREV_ID, "Rapor", "Ali Veli", KULLANICI_ID);
+        bildirimServisi.notifyTaskAssignmentRejected(
+                takimOlustur(), GOREV_ID, "Rapor", "Ali Veli", null, KULLANICI_ID);
+
+        // Kontrol et
+        List<Notification> kayitlar = kayitlar(2);
+        assertSame(yonetici.getUser(), kayitlar.get(0).getRecipient());
+        assertEquals(NotificationType.TASK_ASSIGNMENT_ACCEPTED, kayitlar.get(0).getType());
+        assertSame(yonetici.getUser(), kayitlar.get(1).getRecipient());
+        assertEquals(NotificationType.TASK_ASSIGNMENT_REJECTED, kayitlar.get(1).getType());
+    }
+
     // ---------------- hatırlatmalar ----------------
 
     @Test
