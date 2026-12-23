@@ -4,6 +4,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.teamtime.entity.User;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.teamtime.entity.SystemRole;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -14,5 +21,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
         boolean existsByUsernameIgnoreCase(String username);
         @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.name) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.surname) LIKE LOWER(CONCAT('%', :searchTerm, '%'))")
         List<User> searchUsers(@org.springframework.data.repository.query.Param("searchTerm") String searchTerm, org.springframework.data.domain.Pageable pageable);
+
+        long countByBlockedTrue();
+
+        long countBySystemRole(SystemRole systemRole);
+
+        @Query("""
+                select u from User u
+                where lower(u.name) like lower(concat('%', :search, '%'))
+                   or lower(u.surname) like lower(concat('%', :search, '%'))
+                   or lower(concat(u.name, ' ', u.surname)) like lower(concat('%', :search, '%'))
+                   or lower(u.username) like lower(concat('%', :search, '%'))
+                   or lower(u.email) like lower(concat('%', :search, '%'))
+                """)
+        Page<User> searchForAdmin(@Param("search") String search, Pageable pageable);
 //Spring Data JPA metodun ismine bakarak arka planda otomatik SQL oluşturuyor.
 }
