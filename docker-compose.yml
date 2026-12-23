@@ -83,9 +83,17 @@ services:
       # Integration testleri için (ayrı test veritabanı, bkz. Jenkinsfile)
       TEST_DB_USERNAME: ${DB_USERNAME}
       TEST_DB_PASSWORD: ${DB_PASSWORD}
+    # Jenkins (uid 1000) docker.sock'a erişebilsin diye soketin grubu eklenir: Docker Desktop'ta
+    # soket root grubundadır (0, varsayılan); Linux'ta DOCKER_GID=$(getent group docker | cut -d: -f3).
+    # GÜVENLİK: docker.sock'a erişim, ana makinede root yetkisine eşdeğerdir. Pipeline'ı değiştirebilen
+    # (ör. main'e push eden) herkes, çalışan konteynerlere ve ana makinenin dosyalarına ulaşabilir.
+    # Bu yüzden Jenkins yalnızca 127.0.0.1'e bağlanır, ngrok yalnızca POST /github-webhook/ geçirir
+    # ve main'e yazma yetkisi güvenilir kişilerle sınırlı tutulmalıdır.
+    group_add:
+      - "${DOCKER_GID:-0}"
     volumes:
       - jenkins_home:/var/jenkins_home
-      # İleride deploy için
+      # E2E aşaması (teamtime-e2e ortamı) ve ileride deploy için
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:${JENKINS_PORT:-8080}:8080"

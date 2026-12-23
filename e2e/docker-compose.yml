@@ -20,6 +20,10 @@ services:
     image: axllent/mailpit
     ports:
       - "127.0.0.1:${E2E_MAILPIT_PORT:-8026}:8025"
+    networks:
+      default:
+        # Jenkins konteyneri bu ağa bağlanınca ana uygulamadaki "mailpit" ile karışmasın diye
+        aliases: [e2e-mailpit]
 
   backend:
     build: ../backend
@@ -58,6 +62,14 @@ services:
     ports:
       # Testlerin kullanıcı hazırlamak için çağırdığı API (nginx /api'yi backend'e iletir)
       - "127.0.0.1:${E2E_FRONTEND_PORT:-3100}:80"
+    networks:
+      default:
+        aliases: [e2e-frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   selenium:
     image: selenium/standalone-chrome:latest
@@ -66,6 +78,9 @@ services:
       - frontend
     ports:
       - "127.0.0.1:${E2E_SELENIUM_PORT:-4455}:4444"
+    networks:
+      default:
+        aliases: [e2e-selenium]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4444/status"]
       interval: 5s
