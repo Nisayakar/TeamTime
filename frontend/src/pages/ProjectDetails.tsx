@@ -199,7 +199,8 @@ function ProjectDetails() {
         }
     }, [id, loadTeamRole, navigate]);
 
-    const getTasks = useCallback(async () => {
+    // keepFeedback: işlem sonrası yenilemede, az önce gösterilen başarı mesajı silinmesin.
+    const getTasks = useCallback(async (keepFeedback = false) => {
         if (!id) {
             setLoadingTasks(false);
             return;
@@ -216,7 +217,9 @@ function ProjectDetails() {
 
             const data: unknown = await response.json();
             setTasks(Array.isArray(data) ? data : []);
-            setTaskListFeedback(null);
+            if (!keepFeedback) {
+                setTaskListFeedback(null);
+            }
         } catch (error) {
             setTasks([]);
             setTaskListFeedback({ type: "error", message: getErrorMessage(error, "Görevler yüklenemedi") });
@@ -331,7 +334,7 @@ function ProjectDetails() {
             const data = await response.text();
             setTaskListFeedback({ type: "success", message: data || "Görev başarıyla silindi." });
             setTaskToDelete(null);
-            getTasks();
+            getTasks(true);
             broadcastSyncEvent("TASK_CHANGED", { projectId: Number(id), taskId: taskToDelete.id });
         } catch (error) {
             setDeleteFeedback(getErrorMessage(error, "Görev silinemedi"));
@@ -354,7 +357,7 @@ function ProjectDetails() {
             }
 
             setTaskListFeedback({ type: "success", message: "Görev ataması kabul edildi." });
-            getTasks();
+            getTasks(true);
             broadcastSyncEvent("TASK_CHANGED", { projectId: Number(id), taskId: task.id });
         } catch (error) {
             setTaskListFeedback({ type: "error", message: getErrorMessage(error, "Görev ataması kabul edilemedi") });
@@ -396,7 +399,7 @@ function ProjectDetails() {
             setTaskListFeedback({ type: "success", message: "Görev ataması reddedildi." });
             const rejectedTaskId = rejectAssignment.task.id;
             setRejectAssignment(null);
-            getTasks();
+            getTasks(true);
             broadcastSyncEvent("TASK_CHANGED", { projectId: Number(id), taskId: rejectedTaskId });
         } catch (error) {
             setRejectAssignment({
