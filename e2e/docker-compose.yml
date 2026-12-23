@@ -1,0 +1,73 @@
+# E2E test ortamı: asıl uygulamanın (../docker-compose.yml) verisinden ve portlarından ayrıdır.
+# Gizli değerler dosyada tutulmaz; run.sh her çalıştırmada rastgele üretip ortama verir.
+# Elle kullanım: e2e klasöründe  docker compose up -d --build   (önce run.sh up ile .env üretilir)
+name: teamtime-e2e
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: teamtime
+      POSTGRES_USER: ${E2E_DB_USERNAME:?E2E_DB_USERNAME tanımlı değil (run.sh kullanın)}
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?E2E_DB_PASSWORD tanımlı değil (run.sh kullanın)}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-8026}:8025"
+
+  backend:
+    build: ../backend
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/teamtime
+      DB_USERNAME: ${E2E_DB_USERNAME}
+      DB_PASSWORD: ${E2E_DB_PASSWORD}
+      JWT_SECRET: ${E2E_JWT_SECRET:?E2E_JWT_SECRET tanımlı değil (run.sh kullanın)}
+      VERIFICATION_CODE_SECRET: ${E2E_VERIFICATION_CODE_SECRET:?E2E_VERIFICATION_CODE_SECRET tanımlı değil (run.sh kullanın)}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
+      MAIL_USERNAME: noreply@teamtime.local
+      APP_FRONTEND_URL: http://frontend
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/api/users/username-availability?username=healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        VITE_API_BASE_URL: /api
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Testlerin kullanıcı hazırlamak için çağırdığı API (nginx /api'yi backend'e iletir)
+      - "127.0.0.1:${E2E_FRONTEND_PORT:-3100}:80"
+
+  selenium:
+    image: selenium/standalone-chrome:latest
+    shm_size: 2gb
+    depends_on:
+      - frontend
+    ports:
+      - "127.0.0.1:${E2E_SELENIUM_PORT:-4455}:4444"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4444/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

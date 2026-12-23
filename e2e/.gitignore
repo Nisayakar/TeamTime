@@ -1,0 +1,3 @@
+target/
+# run.sh'nin her makinede ürettiği rastgele gizli değerler (commit edilmez)
+.env
