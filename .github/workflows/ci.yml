@@ -316,3 +316,138 @@ jobs:
         with:
           name: integration-kapsam-raporu
           path: backend/target/site/jacoco/
+
+  e2e-test:
+    name: E2E Test
+    needs: integration-test
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: e2e
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: e2e/pom.xml
+
+      # Ortam: teamtime-e2e (db, mailpit, backend, frontend, selenium); sağlık kontrollerini bekler.
+      # Gizli değerler run.sh tarafından rastgele üretilir.
+      - name: E2E ortamını başlat
+        run: bash run.sh up
+
+      - name: E2E testlerini çalıştır
+        run: bash run.sh test
+
+      - name: Test özetini yaz
+        if: always()
+        run: |
+          shopt -s nullglob
+          dosyalar=(target/surefire-reports/TEST-*.xml)
+
+          {
+            echo "## E2E Test Sonuçları"
+            echo
+
+            if [ ${#dosyalar[@]} -eq 0 ]; then
+              echo "Test raporu bulunamadı — derleme veya kurulum aşamasında hata oluşmuş olabilir."
+              exit 0
+            fi
+
+            echo "| Test sınıfı | Toplam | Geçen | Başarısız | Hata | Atlanan |"
+            echo "|---|---|---|---|---|---|"
+
+            toplam=0
+            gecen=0
+            basarisiz=0
+            liste=""
+
+            for dosya in "${dosyalar[@]}"; do
+              etiket=$(tr '\r\n' '  ' < "$dosya" | grep -o '<testsuite [^>]*>' | head -n 1)
+              nitelik() { echo "$etiket" | sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p"; }
+
+              ad=$(nitelik name)
+              ad=${ad##*.}
+              t=$(nitelik tests)
+              f=$(nitelik failures)
+              e=$(nitelik errors)
+              a=$(nitelik skipped)
+              g=$((t - f - e - a))
+              echo "| $ad | $t | $g | $f | $e | $a |"
+
+              toplam=$((toplam + t))
+              gecen=$((gecen + g))
+              basarisiz=$((basarisiz + f + e))
+
+              hatalilar=$(awk -v sinif="$ad" '
+                /<testcase / {
+                  metot = ""
+                  if (match($0, / name="[^"]*"/)) metot = substr($0, RSTART + 7, RLENGTH - 8)
+                  acik = ($0 !~ /\/>[[:space:]]*$/)
+                  next
+                }
+                acik && /^[[:space:]]*<(failure|error)[ \/>]/ {
+                  print "- " sinif (metot == "" ? "" : "." metot)
+                  acik = 0
+                }
+                /<\/testcase>/ { acik = 0 }
+              ' "$dosya")
+              if [ -n "$hatalilar" ]; then
+                liste+="$hatalilar"$'\n'
+              fi
+            done
+
+            echo
+            echo "**Toplam: $toplam test, $gecen geçti, $basarisiz başarısız**"
+
+            if [ -n "$liste" ]; then
+              echo
+              echo "### Başarısız testler"
+              echo
+              printf '%s' "$liste"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ekran görüntülerini özete ekle
+        if: always()
+        run: |
+          shopt -s nullglob
+          goruntuler=(target/screenshots/*.png)
+          if [ ${#goruntuler[@]} -gt 0 ]; then
+            {
+              echo
+              echo "### Hata ekran görüntüleri (${#goruntuler[@]})"
+              echo
+              for dosya in "${goruntuler[@]}"; do
+                echo "- $(basename "$dosya")"
+              done
+              echo
+              echo "Dosyalar \`e2e-ekran-goruntuleri\` artifact'ında."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Test raporlarını kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-test-raporlari
+          path: e2e/target/surefire-reports/
+
+      - name: Ekran görüntülerini kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-ekran-goruntuleri
+          path: e2e/target/screenshots/
+          if-no-files-found: ignore
+
+      - name: E2E ortamını kapat ve verisini sil
+        if: always()
+        run: docker compose -p teamtime-e2e down -v
