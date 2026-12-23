@@ -27,7 +27,10 @@ compose() { docker compose -p teamtime-e2e "$@"; }
 
 up()   { compose up -d --build --wait; }
 down() { compose down -v; }   # konteynerler, ağ ve veritabanı volume'u silinir
-test_() { mvn -B clean test; }
+# Yönetici şifresi yalnızca mvn sürecinin ortamına verilir; komut satırına ve loga yazılmaz.
+test_() {
+  E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)" mvn -B clean test
+}
 
 case "${1:-all}" in
   up) up ;;

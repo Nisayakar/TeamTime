@@ -28,6 +28,12 @@ public class PanelSayfasi extends TemelSayfa {
         return gorunen(KARSILAMA).getText().trim();
     }
 
+    /** Gezinme çubuğunda "Yönetim" bağlantısının görünüp görünmediği (yalnızca sistem yöneticisi görür). */
+    public boolean yonetimBaglantisiGorunuyorMu() {
+        yuklenmeninBitmesiniBekle();
+        return gorunuyorMu(By.xpath("//nav//a[contains(normalize-space(), 'Yönetim')]"));
+    }
+
     public GirisSayfasi cikisYap() {
         tikla(CIKIS_DUGMESI);
         yolunBeklenmesi("/login");

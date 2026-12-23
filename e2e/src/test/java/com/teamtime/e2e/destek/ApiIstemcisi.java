@@ -29,6 +29,15 @@ public class ApiIstemcisi {
         return new HazirKullanici(kullanici, yanit.path("id").asLong(), yanit.path("token").asText());
     }
 
+    /** Ortamdaki ilk yöneticiyle API'de giriş yapar (şifre ortam değişkeninden gelir). */
+    public HazirKullanici yoneticiGirisiYap() {
+        return girisYap(new TestKullanicisi(
+                "Sistem", "Yöneticisi",
+                E2eAyarlari.YONETICI_KULLANICI_ADI,
+                E2eAyarlari.YONETICI_EPOSTA,
+                E2eAyarlari.yoneticiSifresi()));
+    }
+
     public long takimOlustur(HazirKullanici sahip, String ad, String aciklama) {
         JsonNode yanit = gonder("POST", "/teams", sahip.jeton(),
                 Map.of("name", ad, "description", aciklama, "memberIds", java.util.List.of()));
