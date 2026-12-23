@@ -12,7 +12,7 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()   // integration testleri tek bir test veritabanını paylaşır
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
     }
 
     stages {
@@ -61,6 +61,18 @@ pipeline {
             }
         }
 
+        stage('Run') {
+            steps {
+                // E2E ortamı (teamtime-e2e): kendi db, mailpit, backend, frontend ve selenium'u vardır.
+                // run.sh çalıştırma izni kaybetmiş olabilir; bash ile çağrılır.
+                // "up", compose --wait ile tüm servislerin sağlık kontrolünün geçmesini bekler.
+                // Jenkins'in e2e ağına bağlanması bilerek burada değil, E2E Test aşamasındadır: ağdayken
+                // "db" ve "mailpit" adları hem ana hem e2e servisine çözülür ve Integration Test yanlış
+                // veritabanına gider.
+                sh 'bash e2e/run.sh up'
+            }
+        }
+
         stage('Integration Test') {
             environment {
                 SPRING_MAIL_HOST = 'localhost'
@@ -97,10 +109,56 @@ pipeline {
                 }
             }
         }
+
+        stage('E2E Test') {
+            environment {
+                // Tarayıcı (selenium) uygulamayı compose ağındaki adıyla açar; testler ise Jenkins'ten e2e-* adlarıyla bağlanır
+                E2E_BASE_URL = 'http://frontend'
+                SELENIUM_URL = 'http://e2e-selenium:4444/wd/hub'
+                MAILPIT_URL = 'http://e2e-mailpit:8025'
+                E2E_API_URL = 'http://e2e-frontend/api'
+            }
+            steps {
+                // Jenkins bir konteyner: 127.0.0.1 portları ona ait değil. E2E ağına bağlanıp
+                // e2e-* servis adlarıyla ulaşılır (ana uygulamadaki mailpit/frontend ile karışmasın diye).
+                sh '''
+                    docker network disconnect -f teamtime-e2e_default "$(hostname)" 2>/dev/null || true
+                    docker network connect teamtime-e2e_default "$(hostname)"
+                    bekle() {
+                        for i in $(seq 1 30); do
+                            curl -fsS -o /dev/null "$1" && return 0
+                            sleep 2
+                        done
+                        echo "Hazır değil: $1"; return 1
+                    }
+                    bekle http://e2e-frontend/api/users/username-availability?username=healthcheck
+                    bekle http://e2e-mailpit:8025/api/v1/info
+                    bekle http://e2e-selenium:4444/status
+                '''
+                sh 'bash e2e/run.sh test'
+            }
+            post {
+                always {
+                    junit testResults: 'e2e/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
+                    archiveArtifacts artifacts: 'e2e/target/screenshots/**', allowEmptyArchive: true
+                }
+            }
+        }
     }
 
     post {
         always {
+            // Başarılı, başarısız veya iptal: E2E ortamı (konteynerler, ağ, volume) her durumda silinir.
+            // Ağ silinebilsin diye önce Jenkins ağdan ayrılır.
+            sh '''
+                docker network disconnect -f teamtime-e2e_default "$(hostname)" 2>/dev/null || true
+                if [ -f e2e/run.sh ]; then
+                    bash e2e/run.sh down        # docker compose -p teamtime-e2e down -v
+                fi
+            '''
+        }
+        cleanup {
+            // Yukarıdaki temizlik hata verse bile çalışma alanı silinir
             cleanWs()
         }
     }
