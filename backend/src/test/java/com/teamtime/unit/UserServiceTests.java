@@ -2,6 +2,8 @@ package com.teamtime.unit;
 
 import com.teamtime.dto.EmailChangeCodeRequest;
 import com.teamtime.dto.LoginRequest;
+import com.teamtime.entity.SystemRole;
+import com.teamtime.exception.AccountBlockedException;
 import com.teamtime.dto.LoginResponse;
 import com.teamtime.dto.PasswordResetCodeRequest;
 import com.teamtime.dto.ProfileResponse;
@@ -549,6 +551,76 @@ class UserServiceTests {
         // Hazırla
         when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA))
                 .thenReturn(Optional.of(kullaniciOlustur(KULLANICI_ID)));
+        when(sifreleyici.matches("yanlis", "sifreli")).thenReturn(false);
+
+        // Çalıştır
+        InvalidCredentialsException hata = assertThrows(InvalidCredentialsException.class,
+                () -> kullaniciServisi.login(new LoginRequest(EPOSTA, "yanlis")));
+
+        // Kontrol et
+        assertEquals("Email veya şifre hatalı", hata.getMessage());
+        verifyNoInteractions(jwtServisi);
+    }
+
+    @Test
+    @DisplayName("login: yanıt kullanıcının sistem rolünü içerir")
+    void girisYanitiSistemRolunuIcerir() {
+        // Hazırla
+        User yonetici = kullaniciOlustur(KULLANICI_ID);
+        yonetici.setSystemRole(SystemRole.ADMIN);
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.of(yonetici));
+        when(sifreleyici.matches("parola123", "sifreli")).thenReturn(true);
+        when(jwtServisi.generateToken(yonetici)).thenReturn("belirtec");
+
+        // Çalıştır
+        LoginResponse yanit = kullaniciServisi.login(new LoginRequest(EPOSTA, "parola123"));
+
+        // Kontrol et
+        assertEquals(SystemRole.ADMIN, yanit.getSystemRole());
+    }
+
+    @Test
+    @DisplayName("login: rolü boş kayıt USER sayılır")
+    void rolsuzKullaniciUserOlarakGirisYapar() {
+        // Hazırla
+        User kullanici = kullaniciOlustur(KULLANICI_ID);
+        kullanici.setSystemRole(null);
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.of(kullanici));
+        when(sifreleyici.matches("parola123", "sifreli")).thenReturn(true);
+        when(jwtServisi.generateToken(kullanici)).thenReturn("belirtec");
+
+        // Çalıştır
+        LoginResponse yanit = kullaniciServisi.login(new LoginRequest(EPOSTA, "parola123"));
+
+        // Kontrol et
+        assertEquals(SystemRole.USER, yanit.getSystemRole());
+    }
+
+    @Test
+    @DisplayName("login: engelli kullanıcıya anlaşılır hata verilir ve token üretilmez")
+    void engelliKullaniciGirisYapamaz() {
+        // Hazırla
+        User engelli = kullaniciOlustur(KULLANICI_ID);
+        engelli.setBlocked(true);
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.of(engelli));
+        when(sifreleyici.matches("parola123", "sifreli")).thenReturn(true);
+
+        // Çalıştır
+        AccountBlockedException hata = assertThrows(AccountBlockedException.class,
+                () -> kullaniciServisi.login(new LoginRequest(EPOSTA, "parola123")));
+
+        // Kontrol et
+        assertEquals(AccountBlockedException.MESSAGE, hata.getMessage());
+        verifyNoInteractions(jwtServisi);
+    }
+
+    @Test
+    @DisplayName("login: engelli kullanıcıda yanlış şifre engel durumunu açık etmez")
+    void engelliKullaniciYanlisSifreyleSadeceGecersizBilgiAlir() {
+        // Hazırla
+        User engelli = kullaniciOlustur(KULLANICI_ID);
+        engelli.setBlocked(true);
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.of(engelli));
         when(sifreleyici.matches("yanlis", "sifreli")).thenReturn(false);
 
         // Çalıştır

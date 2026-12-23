@@ -1,6 +1,10 @@
 package com.teamtime.unit.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.teamtime.entity.SystemRole;
+import com.teamtime.entity.User;
+import com.teamtime.exception.AccountBlockedException;
+import com.teamtime.repository.UserRepository;
 import com.teamtime.security.JwtAuthenticationFilter;
 import com.teamtime.security.JwtService;
 import jakarta.servlet.FilterChain;
@@ -24,6 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -41,6 +46,9 @@ class JwtAuthenticationFilterTests {
 
     @Mock
     private JwtService jwtServisi;
+
+    @Mock
+    private UserRepository kullaniciDeposu;
 
     @Spy
     private ObjectMapper nesneDonusturucu = new ObjectMapper();
@@ -66,6 +74,7 @@ class JwtAuthenticationFilterTests {
         istek.addHeader("Authorization", "Bearer " + BELIRTEC);
         when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
         when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(7L);
+        when(kullaniciDeposu.findById(7L)).thenReturn(Optional.of(kullanici(7L, SystemRole.USER, false)));
 
         // Çalıştır
         filtre.doFilter(istek, yanit, filtreZinciri);
@@ -75,9 +84,83 @@ class JwtAuthenticationFilterTests {
         assertNotNull(kimlik);
         assertEquals(7L, kimlik.getPrincipal());
         assertTrue(kimlik.isAuthenticated());
-        assertTrue(kimlik.getAuthorities().isEmpty());
+        assertEquals(List.of("ROLE_USER"), yetkiler(kimlik));
         assertNotNull(kimlik.getDetails());
         verify(filtreZinciri).doFilter(istek, yanit);
+    }
+
+    @Test
+    @DisplayName("yönetici kullanıcı ROLE_ADMIN yetkisiyle yerleşir")
+    void yoneticiKullaniciAdminYetkisiAlir() throws ServletException, IOException {
+        // Hazırla
+        istek.addHeader("Authorization", "Bearer " + BELIRTEC);
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(3L);
+        when(kullaniciDeposu.findById(3L)).thenReturn(Optional.of(kullanici(3L, SystemRole.ADMIN, false)));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        Authentication kimlik = SecurityContextHolder.getContext().getAuthentication();
+        assertEquals(List.of("ROLE_ADMIN"), yetkiler(kimlik));
+        verify(filtreZinciri).doFilter(istek, yanit);
+    }
+
+    @Test
+    @DisplayName("rolü boş kayıt ROLE_USER sayılır")
+    void rolsuzKullaniciUserYetkisiAlir() throws ServletException, IOException {
+        // Hazırla
+        User rolsuz = kullanici(4L, SystemRole.USER, false);
+        rolsuz.setSystemRole(null);
+        istek.addHeader("Authorization", "Bearer " + BELIRTEC);
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(4L);
+        when(kullaniciDeposu.findById(4L)).thenReturn(Optional.of(rolsuz));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertEquals(List.of("ROLE_USER"), yetkiler(SecurityContextHolder.getContext().getAuthentication()));
+    }
+
+    @Test
+    @DisplayName("engelli kullanıcının token'ı 401 alır ve zincir devam etmez")
+    void engelliKullaniciReddedilir() throws ServletException, IOException {
+        // Hazırla
+        istek.addHeader("Authorization", "Bearer " + BELIRTEC);
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(5L);
+        when(kullaniciDeposu.findById(5L)).thenReturn(Optional.of(kullanici(5L, SystemRole.USER, true)));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertEquals(401, yanit.getStatus());
+        assertTrue(yanit.getContentAsString().contains(AccountBlockedException.MESSAGE));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(filtreZinciri);
+    }
+
+    @Test
+    @DisplayName("silinmiş kullanıcının token'ı 401 alır ve zincir devam etmez")
+    void silinmisKullaniciReddedilir() throws ServletException, IOException {
+        // Hazırla
+        istek.addHeader("Authorization", "Bearer " + BELIRTEC);
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(6L);
+        when(kullaniciDeposu.findById(6L)).thenReturn(Optional.empty());
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertEquals(401, yanit.getStatus());
+        assertTrue(yanit.getContentAsString().contains("Invalid or expired token"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(filtreZinciri);
     }
 
     @ParameterizedTest
@@ -134,5 +217,17 @@ class JwtAuthenticationFilterTests {
         // Kontrol et
         assertSame(mevcut, SecurityContextHolder.getContext().getAuthentication());
         verify(filtreZinciri).doFilter(istek, yanit);
+        verifyNoInteractions(kullaniciDeposu);
+    }
+
+    private User kullanici(Long id, SystemRole rol, boolean engelli) {
+        User kullanici = new User(id, "Ali", "Veli", "ali" + id + "@ornek.com", "sifreli");
+        kullanici.setSystemRole(rol);
+        kullanici.setBlocked(engelli);
+        return kullanici;
+    }
+
+    private List<String> yetkiler(Authentication kimlik) {
+        return kimlik.getAuthorities().stream().map(yetki -> yetki.getAuthority()).toList();
     }
 }
