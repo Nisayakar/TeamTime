@@ -12,9 +12,23 @@ jenkins:
     loggedInUsersCanDoAnything:
       allowAnonymousRead: false
 
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: SYSTEM
+              id: "github-webhook-secret"
+              description: "GitHub webhook imza secret'ı"
+              secret: "${GITHUB_WEBHOOK_SECRET}"
+
 unclassified:
   location:
     url: "${JENKINS_URL_EXTERNAL}"
+  gitHubPluginConfig:
+    # Imzasız veya yanlış imzalı /github-webhook/ istekleri reddedilir.
+    hookSecretConfigs:
+      - credentialsId: "github-webhook-secret"
 
 jobs:
   - script: |

@@ -78,6 +78,8 @@ services:
       JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:?.env dosyasında JENKINS_ADMIN_USER tanımlı değil}
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?.env dosyasında JENKINS_ADMIN_PASSWORD tanımlı değil}
       JENKINS_URL_EXTERNAL: http://localhost:${JENKINS_PORT:-8080}/
+      # GitHub webhook imza doğrulaması (JCasC bunu secret text credential olarak tanımlar)
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?.env dosyasında GITHUB_WEBHOOK_SECRET tanımlı değil}
       # Integration testleri için (ayrı test veritabanı, bkz. Jenkinsfile)
       TEST_DB_USERNAME: ${DB_USERNAME}
       TEST_DB_PASSWORD: ${DB_PASSWORD}
@@ -87,6 +89,22 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
+
+  # GitHub webhook'unu internete açar. Yalnızca: docker compose --profile webhook up -d
+  ngrok:
+    image: ngrok/ngrok:latest
+    profiles: ["webhook"]
+    depends_on:
+      - jenkins
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?.env dosyasında NGROK_AUTHTOKEN tanımlı değil}
+    command:
+      - http
+      - jenkins:8080
+      - --url=${NGROK_DOMAIN:?.env dosyasında NGROK_DOMAIN tanımlı değil}
+      - --traffic-policy-file=/etc/ngrok/policy.yml
+    volumes:
+      - ./ngrok/policy.yml:/etc/ngrok/policy.yml:ro
 
 volumes:
   db-data:
