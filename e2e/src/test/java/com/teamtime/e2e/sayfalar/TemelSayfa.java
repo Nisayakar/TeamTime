@@ -6,6 +6,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.Select;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
@@ -53,5 +54,86 @@ public abstract class TemelSayfa {
         Object sonuc = ((JavascriptExecutor) surucu).executeScript(
                 "return Object.keys(window.localStorage).some(k => /token/i.test(k));");
         return Boolean.TRUE.equals(sonuc);
+    }
+
+    // ---- ortak yardımcılar ----
+
+    /** Bildirim (toast) veya satır içi geri bildirimde (role=status/alert) metnin görünmesini bekler. */
+    public String bildirimBekle(String metin) {
+        By konum = By.xpath("//*[(@role='status' or @role='alert') and contains(normalize-space(), "
+                + alintila(metin) + ")]");
+        return gorunen(konum).getText().trim();
+    }
+
+    /** Bildirim verilen süre içinde görünürse true döndürür; görünmezse hata fırlatmaz. */
+    public boolean bildirimGorunduMu(String metin, int saniye) {
+        try {
+            new WebDriverWait(surucu, Duration.ofSeconds(saniye)).until(ExpectedConditions.visibilityOfElementLocated(
+                    By.xpath("//*[(@role='status' or @role='alert') and contains(normalize-space(), " + alintila(metin) + ")]")));
+            return true;
+        } catch (org.openqa.selenium.TimeoutException e) {
+            return false;
+        }
+    }
+
+    protected void metninGorunmesiniBekle(String metin) {
+        gorunen(By.xpath("//*[contains(normalize-space(text()), " + alintila(metin) + ")]"));
+    }
+
+    protected boolean gorunuyorMu(By konum) {
+        return !surucu.findElements(konum).isEmpty() && surucu.findElements(konum).get(0).isDisplayed();
+    }
+
+    /** React'in kontrollü tarih alanına değer yazar (yerel ayardan bağımsız, yyyy-MM-dd). */
+    protected void tarihGir(By konum, String yyyyAyGun) {
+        WebElement alan = gorunen(konum);
+        ((JavascriptExecutor) surucu).executeScript(
+                "const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;"
+                        + "s.call(arguments[0], arguments[1]);"
+                        + "arguments[0].dispatchEvent(new Event('input', { bubbles: true }));"
+                        + "arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
+                alan, yyyyAyGun);
+    }
+
+    protected void secimYap(By konum, String gorunenMetin) {
+        new Select(gorunen(konum)).selectByVisibleText(gorunenMetin);
+    }
+
+    /**
+     * Olumsuz kontroller ("buton görünmüyor") için: sayfa içeriği bir süre değişmeyene kadar bekler,
+     * böylece rol/yetki bilgisi geç yüklendiği için butonun henüz çıkmamış olması yanlış geçmeye yol açmaz.
+     */
+    public void yuklenmeninBitmesiniBekle() {
+        String[] onceki = {null};
+        long[] degisim = {System.nanoTime()};
+        new WebDriverWait(surucu, Duration.ofSeconds(20)).pollingEvery(Duration.ofMillis(250)).until(d -> {
+            String simdiki = (String) ((JavascriptExecutor) d).executeScript("return document.body.innerText;");
+            if (!simdiki.equals(onceki[0])) {
+                onceki[0] = simdiki;
+                degisim[0] = System.nanoTime();
+                return false;
+            }
+            return System.nanoTime() - degisim[0] > 1_500_000_000L;
+        });
+    }
+
+    /** Onay penceresinde (ConfirmModal) ikinci, yani onaylayan düğmeye basar. */
+    protected void onayPenceresiniOnayla() {
+        tikla(By.xpath("//div[@role='dialog']//div[contains(@class,'confirm-modal-actions')]/button[2]"));
+    }
+
+    /** Adres çubuğundan açılan sayfa erişim engeli nedeniyle yönlendirilince, varılan yolu döndürür. */
+    public String erisimEngeliYolunuBekle() {
+        return bekle.until(d -> {
+            String yol = java.net.URI.create(d.getCurrentUrl()).getPath();
+            return ("/forbidden".equals(yol) || "/not-found".equals(yol)) ? yol : null;
+        });
+    }
+
+    protected static String alintila(String metin) {
+        if (!metin.contains("'")) {
+            return "'" + metin + "'";
+        }
+        return "concat('" + metin.replace("'", "', \"'\", '") + "')";
     }
 }

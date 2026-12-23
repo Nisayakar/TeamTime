@@ -1,0 +1,101 @@
+package com.teamtime.e2e.destek;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.teamtime.e2e.config.E2eAyarlari;
+
+/**
+ * Testlerin ön koşullarını (takım, üyelik, proje, görev vb.) arayüzü kullanmadan hazırlar.
+ * Test edilen davranışlar arayüzden yapılır; burası yalnızca veri hazırlar.
+ */
+public class ApiIstemcisi {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final HttpClient istemci = HttpClient.newHttpClient();
+
+    public HazirKullanici girisYap(TestKullanicisi kullanici) {
+        JsonNode yanit = gonder("POST", "/login", null,
+                Map.of("email", kullanici.eposta(), "password", kullanici.sifre()));
+        return new HazirKullanici(kullanici, yanit.path("id").asLong(), yanit.path("token").asText());
+    }
+
+    public long takimOlustur(HazirKullanici sahip, String ad, String aciklama) {
+        JsonNode yanit = gonder("POST", "/teams", sahip.jeton(),
+                Map.of("name", ad, "description", aciklama, "memberIds", java.util.List.of()));
+        return yanit.path("id").asLong();
+    }
+
+    /** Kullanıcıyı doğrudan üye yapar (davet akışı gerekmeyen ön koşullar için). rol: MEMBER veya ADMIN. */
+    public void uyeEkle(HazirKullanici yonetici, long takimId, HazirKullanici uye, String rol) {
+        gonder("POST", "/teams/" + takimId + "/members", yonetici.jeton(),
+                Map.of("userId", uye.id(), "role", rol));
+    }
+
+    /** Kişisel proje için takimId null verilir. Tarihler yyyy-MM-dd. */
+    public long projeOlustur(HazirKullanici sahip, String ad, String aciklama, Long takimId) {
+        Map<String, Object> govde = new LinkedHashMap<>();
+        govde.put("projectName", ad);
+        govde.put("description", aciklama);
+        govde.put("teamId", takimId);
+        govde.put("startDate", "2030-01-01");
+        govde.put("endDate", "2030-12-31");
+        gonder("POST", "/projects", sahip.jeton(), govde);
+        // Oluşturma yanıtı düz metin olduğu için kimlik listeden okunur
+        for (JsonNode proje : gonder("GET", "/projects", sahip.jeton(), null)) {
+            if (ad.equals(proje.path("projectName").asText())) {
+                return proje.path("id").asLong();
+            }
+        }
+        throw new AssertionError("Hazırlanan proje listede bulunamadı: " + ad);
+    }
+
+    public long gorevOlustur(HazirKullanici kullanici, long projeId, String baslik) {
+        JsonNode yanit = gonder("POST", "/tasks/" + projeId, kullanici.jeton(),
+                Map.of("title", baslik, "description", "Hazirlanan gorev", "status", "BEKLIYOR", "priority", "MEDIUM"));
+        return yanit.path("id").asLong();
+    }
+
+    public void gorevAta(HazirKullanici yonetici, long gorevId, HazirKullanici atanan) {
+        gonder("PUT", "/tasks/" + gorevId + "/assignee", yonetici.jeton(), Map.of("userId", atanan.id()));
+    }
+
+    private JsonNode gonder(String yontem, String yol, String jeton, Object govde) {
+        try {
+            HttpRequest.Builder istek = HttpRequest.newBuilder(URI.create(E2eAyarlari.API_URL + yol))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json");
+            if (jeton != null) {
+                istek.header("Authorization", "Bearer " + jeton);
+            }
+            HttpRequest.BodyPublisher icerik = govde == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(govde));
+            HttpResponse<String> yanit = istemci.send(istek.method(yontem, icerik).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (yanit.statusCode() / 100 != 2) {
+                throw new AssertionError("Veri hazırlanamadı: " + yontem + " " + yol + " -> "
+                        + yanit.statusCode() + " " + yanit.body());
+            }
+            String metin = yanit.body();
+            if (metin == null || metin.isBlank() || !(metin.trim().startsWith("{") || metin.trim().startsWith("["))) {
+                return JSON.createObjectNode();
+            }
+            return JSON.readTree(metin);
+        } catch (IOException e) {
+            throw new AssertionError("Veri hazırlanamadı: " + yontem + " " + yol + " -> " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+}

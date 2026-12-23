@@ -21,6 +21,12 @@ public class HesapHazirlayici {
 
     private final HttpClient istemci = HttpClient.newHttpClient();
     private final MailpitIstemcisi mailpit = new MailpitIstemcisi();
+    private final ApiIstemcisi api = new ApiIstemcisi();
+
+    /** Kayıtlı kullanıcıyı oluşturur ve API'de giriş yaparak kimliğini ve oturum anahtarını alır. */
+    public HazirKullanici hazirKullaniciOlustur() {
+        return api.girisYap(kayitliKullaniciOlustur());
+    }
 
     public TestKullanicisi kayitliKullaniciOlustur() {
         TestKullanicisi kullanici = TestKullanicisi.yeni();
