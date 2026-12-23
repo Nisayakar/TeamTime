@@ -16,7 +16,12 @@ if [ ! -f "$ENV_FILE" ]; then
     echo "E2E_DB_PASSWORD=$(rastgele)"
     echo "E2E_JWT_SECRET=$(rastgele)"
     echo "E2E_VERIFICATION_CODE_SECRET=$(rastgele)"
+    echo "E2E_ADMIN_PASSWORD=$(rastgele)"
   } > "$ENV_FILE"
+fi
+# Eski .env dosyalarında yönetici şifresi yoksa eklenir (mevcut değerlere dokunulmaz)
+if ! grep -q '^E2E_ADMIN_PASSWORD=' "$ENV_FILE"; then
+  echo "E2E_ADMIN_PASSWORD=$(rastgele)" >> "$ENV_FILE"
 fi
 compose() { docker compose -p teamtime-e2e "$@"; }
 

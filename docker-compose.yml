@@ -44,6 +44,10 @@ services:
       MAIL_USERNAME: noreply@teamtime.local
       # Bildirim maillerindeki bağlantılar için
       APP_FRONTEND_URL: http://localhost:3000
+      # İlk yönetici (isteğe bağlı): üçü de doluysa açılışta oluşturulur/yükseltilir
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       - uploads:/app/uploads
     ports:

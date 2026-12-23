@@ -44,6 +44,10 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
       MAIL_USERNAME: noreply@teamtime.local
       APP_FRONTEND_URL: http://frontend
+      # İlk yönetici: e-posta ve kullanıcı adı sabit, şifre run.sh'nin ürettiği rastgele değer
+      ADMIN_EMAIL: e2e-admin@teamtime.local
+      ADMIN_USERNAME: e2e_admin
+      ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?E2E_ADMIN_PASSWORD tanımlı değil (run.sh kullanın)}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8085/api/users/username-availability?username=healthcheck"]
       interval: 10s
