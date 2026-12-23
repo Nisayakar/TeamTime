@@ -17,6 +17,8 @@
         <selenium.version>4.27.0</selenium.version>
         <junit.version>5.11.4</junit.version>
         <jackson.version>2.18.2</jackson.version>
+        <!-- Varsayılan koşuda "ekran" etiketli (tasarım ekran görüntüsü) testler çalışmaz; ./run.sh ekran bunu değiştirir -->
+        <e2e.excludedGroups>ekran</e2e.excludedGroups>
     </properties>
 
     <dependencies>
@@ -49,6 +51,7 @@
                 <configuration>
                     <!-- XML raporları target/surefire-reports altına yazılır -->
                     <argLine>-Dfile.encoding=UTF-8</argLine>
+                    <excludedGroups>${e2e.excludedGroups}</excludedGroups>
                 </configuration>
             </plugin>
         </plugins>

@@ -20,7 +20,7 @@ public abstract class TemelSayfa {
 
     protected TemelSayfa(WebDriver surucu) {
         this.surucu = surucu;
-        this.bekle = new WebDriverWait(surucu, Duration.ofSeconds(15));
+        this.bekle = new WebDriverWait(surucu, Duration.ofSeconds(30)); // GitHub sunucuları yerel makineden yavaş
     }
 
     protected static String adres(String yol) {

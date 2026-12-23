@@ -72,6 +72,14 @@ public class YonetimSayfasi extends TemelSayfa {
         gorunen(satir(kullaniciAdi));
     }
 
+    /**
+     * Listede en az bir kullanıcı satırı görünene kadar bekler. Arama "e2e" gibi geniş olduğunda liste sayfalıdır
+     * (10'luk sayfa) ve belirli bir kullanıcı ilk sayfada olmayabilir; bu yüzden belirli satır beklenmez.
+     */
+    public void herhangiBirKullaniciSatiriniBekle() {
+        gorunen(By.xpath("//tr[starts-with(@data-testid,'admin-user-row-')]"));
+    }
+
     public boolean kullaniciSatiriVarMi(String kullaniciAdi) {
         return !surucu.findElements(satir(kullaniciAdi)).isEmpty();
     }

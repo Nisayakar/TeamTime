@@ -2,6 +2,8 @@
 # TeamTime E2E: ortamı kurar, testleri çalıştırır, ortamı ve verisini siler.
 #   ./run.sh          -> up + test + down (tek komut)
 #   ./run.sh up|test|down
+#   ./run.sh ekran    -> up + yalnızca tasarım ekran görüntüsü testi + down (pipeline'da çalışmaz)
+#                        görüntüler: e2e/target/admin-ekranlari/*.png
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -32,6 +34,12 @@ test_() {
   E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)" mvn -B clean test
 }
 
+# Ekran görüntüsü testleri ("ekran" etiketi) varsayılan koşudan çıkarılmıştır; yalnızca bunlar çalışır.
+ekran_() {
+  E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)" \
+    mvn -B clean test -Dgroups=ekran -De2e.excludedGroups=yok
+}
+
 case "${1:-all}" in
   up) up ;;
   test) test_ ;;
@@ -41,5 +49,10 @@ case "${1:-all}" in
     up
     test_
     ;;
-  *) echo "Kullanım: $0 [up|test|down|all]"; exit 2 ;;
+  ekran)
+    trap 'down' EXIT
+    up
+    ekran_
+    ;;
+  *) echo "Kullanım: $0 [up|test|down|ekran|all]"; exit 2 ;;
 esac

@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import com.teamtime.e2e.config.E2eAyarlari;
@@ -201,7 +202,12 @@ class AdminTests extends TemelE2eTesti {
                 "Hazırlanan takım yönetim listesinde görünmeli");
     }
 
+    /**
+     * Davranış doğrulamaz, yalnızca tasarım ekran görüntüsü alır; bu yüzden pipeline'da (varsayılan mvn test) çalışmaz.
+     * Elle: ./run.sh ekran
+     */
     @Test
+    @Tag("ekran")
     @DisplayName("Yönetim ekranlarının açık ve koyu tema ekran görüntüleri kaydedilir")
     void yonetimEkranlariAcikVeKoyuTemadaEkranGoruntusuAlinir() throws Exception {
         // Hazırla: tablolarda anlamlı veri olsun
@@ -218,7 +224,7 @@ class AdminTests extends TemelE2eTesti {
         yonetim.engelle(engelli.kullaniciAdi());
         yonetim.durumRozetiniBekle(engelli.kullaniciAdi(), "Engelli");
         yonetim.kullaniciAra("e2e");
-        yonetim.kullaniciSatiriniBekle(sahip.kullaniciAdi());
+        yonetim.herhangiBirKullaniciSatiriniBekle();
 
         // Çalıştır
         for (String tema : new String[] {"light", "dark"}) {
@@ -229,7 +235,7 @@ class AdminTests extends TemelE2eTesti {
             yonetim.ekranGoruntusuKaydet(klasor, "1-istatistikler-" + ad + ".png");
 
             yonetim.kullaniciAra("e2e");
-            yonetim.kullaniciSatiriniBekle(sahip.kullaniciAdi());
+            yonetim.herhangiBirKullaniciSatiriniBekle();
             yonetim.panelinBasinaKaydir();
             yonetim.ekranGoruntusuKaydet(klasor, "2-kullanicilar-" + ad + ".png");
 
