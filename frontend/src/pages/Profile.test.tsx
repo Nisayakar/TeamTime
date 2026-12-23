@@ -8,9 +8,17 @@ describe("Profile", () => {
     it("loads profile data and updates localStorage after a successful profile update", async () => {
         const user = userEvent.setup();
         localStorage.setItem("token", "token");
-        const fetchMock = vi.fn<typeof fetch>()
-            .mockResolvedValueOnce(mockJsonResponse(profile("Ayşe", "Demir", "ayse@example.com", "aysedemir")))
-            .mockResolvedValueOnce(mockJsonResponse(profile("Ayşe Nur", "Demir", "ayse@example.com", "aysenur123")));
+        // Kullanıcı adı yazılınca 400 ms sonra username-availability isteği de gider; yavaş makinede
+        // bu istek sıralı mock cevabını tüketmesin diye cevaplar istek türüne göre verilir.
+        const fetchMock = vi.fn<typeof fetch>((input, init) => {
+            if (String(input).includes("/users/username-availability")) {
+                return Promise.resolve(mockJsonResponse({ available: true }));
+            }
+            if (init?.method === "PUT") {
+                return Promise.resolve(mockJsonResponse(profile("Ayşe Nur", "Demir", "ayse@example.com", "aysenur123")));
+            }
+            return Promise.resolve(mockJsonResponse(profile("Ayşe", "Demir", "ayse@example.com", "aysedemir")));
+        });
         vi.stubGlobal("fetch", fetchMock);
 
         renderWithProviders(<Profile />);
@@ -22,8 +30,8 @@ describe("Profile", () => {
         await user.type(screen.getByLabelText("Kullanıcı Adı"), "aysenur123");
         await user.click(screen.getByRole("button", { name: "Profili Güncelle" }));
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-        const [, requestInit] = fetchMock.mock.calls[1];
+        await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1));
+        const [, requestInit] = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
         expect(JSON.parse(String(requestInit?.body))).toEqual({
             name: "Ayşe Nur",
             surname: "Demir",
