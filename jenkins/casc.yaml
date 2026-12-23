@@ -33,6 +33,12 @@ unclassified:
 jobs:
   - script: |
       pipelineJob('TeamTime') {
+        // Jenkinsfile'daki triggers yalnızca bir build çalışınca işe yazılır; Jenkins yeniden
+        // başlayınca iş buradan yeniden üretildiği için tetikleyiciler burada da tanımlı olmalı.
+        triggers {
+          githubPush()
+          scm('H/5 * * * *')      // webhook ulaşamazsa yedek
+        }
         definition {
           cpsScm {
             scm {
