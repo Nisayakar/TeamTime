@@ -2,7 +2,7 @@
 FROM node:20 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --fetch-retries=5 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=30000
 COPY . .
 # Vite değişkenleri derleme anında gömülür. /api: nginx üzerinden aynı origin.
 ARG VITE_API_BASE_URL=/api
