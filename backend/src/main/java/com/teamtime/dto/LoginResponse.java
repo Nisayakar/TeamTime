@@ -1,5 +1,7 @@
 package com.teamtime.dto;
 
+import com.teamtime.entity.SystemRole;
+
 public class LoginResponse {
 
     private Long id;
@@ -8,6 +10,7 @@ public class LoginResponse {
     private String email;
     private String token;
     private String profileImageUrl;
+    private SystemRole systemRole = SystemRole.USER;
 
     public LoginResponse() {
     }
@@ -19,6 +22,19 @@ public class LoginResponse {
         this.email = email;
         this.token = token;
         this.profileImageUrl = profileImageUrl;
+    }
+
+    public LoginResponse(
+            Long id,
+            String name,
+            String surname,
+            String email,
+            String token,
+            String profileImageUrl,
+            SystemRole systemRole
+    ) {
+        this(id, name, surname, email, token, profileImageUrl);
+        this.systemRole = systemRole == null ? SystemRole.USER : systemRole;
     }
 
     public Long getId() {
@@ -67,5 +83,13 @@ public class LoginResponse {
 
     public void setProfileImageUrl(String profileImageUrl) {
         this.profileImageUrl = profileImageUrl;
+    }
+
+    public SystemRole getSystemRole() {
+        return systemRole;
+    }
+
+    public void setSystemRole(SystemRole systemRole) {
+        this.systemRole = systemRole;
     }
 }

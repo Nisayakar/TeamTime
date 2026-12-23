@@ -1,17 +1,22 @@
 package com.teamtime.security;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 import java.time.LocalDateTime;
 
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.teamtime.entity.User;
+import com.teamtime.exception.AccountBlockedException;
+import com.teamtime.repository.UserRepository;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,10 +31,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, ObjectMapper objectMapper) {
+    public JwtAuthenticationFilter(JwtService jwtService, ObjectMapper objectMapper, UserRepository userRepository) {
         this.jwtService = jwtService;
         this.objectMapper = objectMapper;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -48,10 +55,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             Long userId = jwtService.extractUserId(token);
 
+            // Yetki her istekte veritabanından okunur: engellenen veya silinen kullanıcının
+            // süresi dolmamış token'ı da hemen geçersiz olur, rol değişikliği anında yansır.
+            Optional<User> user = userRepository.findById(userId);
+
+            if (user.isEmpty()) {
+                writeUnauthorizedResponse(request, response, "Invalid or expired token");
+                return;
+            }
+
+            if (user.get().isBlocked()) {
+                writeUnauthorizedResponse(request, response, AccountBlockedException.MESSAGE);
+                return;
+            }
+
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                     userId,
                     null,
-                    Collections.emptyList());
+                    List.of(new SimpleGrantedAuthority("ROLE_" + user.get().getSystemRole().name())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
             SecurityContextHolder.getContext().setAuthentication(authentication);

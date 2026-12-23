@@ -1,6 +1,8 @@
 package com.teamtime.entity;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -29,6 +31,14 @@ public class User {
 
     @Column(name = "profile_image_path")
     private String profileImagePath;
+
+    // Sistem rolü ve engel durumu: veritabanında boş kalırsa USER / engelsiz sayılır.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "system_role", length = 20)
+    private SystemRole systemRole = SystemRole.USER;
+
+    @Column(name = "blocked")
+    private Boolean blocked = Boolean.FALSE;
 
 
     public User() {
@@ -118,5 +128,21 @@ public class User {
 
     public void setProfileImagePath(String profileImagePath) {
         this.profileImagePath = profileImagePath;
+    }
+
+    public SystemRole getSystemRole() {
+        return systemRole == null ? SystemRole.USER : systemRole;
+    }
+
+    public void setSystemRole(SystemRole systemRole) {
+        this.systemRole = systemRole == null ? SystemRole.USER : systemRole;
+    }
+
+    public boolean isBlocked() {
+        return Boolean.TRUE.equals(blocked);
+    }
+
+    public void setBlocked(boolean blocked) {
+        this.blocked = blocked;
     }
 }

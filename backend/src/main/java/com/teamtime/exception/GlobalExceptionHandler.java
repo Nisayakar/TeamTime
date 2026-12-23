@@ -102,6 +102,14 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
     }
 
+    @ExceptionHandler(AccountBlockedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccountBlockedException(
+            AccountBlockedException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.FORBIDDEN, exception.getMessage(), request);
+    }
+
     @ExceptionHandler({
             VerificationCodeException.class,
             IllegalArgumentException.class

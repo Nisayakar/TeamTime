@@ -1,6 +1,7 @@
 package com.teamtime;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,7 @@ import java.util.regex.Pattern;
 import java.util.Locale;
 
 @Component
+@Order(1)
 public class DatabaseMigrationRunner implements CommandLineRunner {
     private final JdbcTemplate jdbcTemplate;
 
@@ -51,6 +53,13 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS version BIGINT");
             jdbcTemplate.execute("UPDATE tasks SET version = 0 WHERE version IS NULL");
             jdbcTemplate.execute("ALTER TABLE tasks ALTER COLUMN version SET DEFAULT 0");
+
+            // 5. Sistem rolü ve engel durumu: mevcut kayıtlar USER / engelsiz olur
+            System.out.println("--- Migrating System Roles ---");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS system_role VARCHAR(20) DEFAULT 'USER'");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN DEFAULT FALSE");
+            jdbcTemplate.execute("UPDATE users SET system_role = 'USER' WHERE system_role IS NULL");
+            jdbcTemplate.execute("UPDATE users SET blocked = FALSE WHERE blocked IS NULL");
 
             System.out.println("=== MIGRATION APPLIED SUCCESSFULLY ===");
         } catch (Exception e) {

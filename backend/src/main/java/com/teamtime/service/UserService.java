@@ -22,6 +22,7 @@ import com.teamtime.entity.Team;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
 import com.teamtime.entity.User;
+import com.teamtime.exception.AccountBlockedException;
 import com.teamtime.exception.ResendCooldownException;
 import com.teamtime.exception.TooManyVerificationAttemptsException;
 import com.teamtime.exception.VerificationCodeException;
@@ -394,6 +395,12 @@ public class UserService {
         }
 
         User loggedUser = user.get();
+
+        // Şifre doğrulandıktan sonra kontrol edilir: engel durumu şifreyi bilmeyen birine sızmasın.
+        if (loggedUser.isBlocked()) {
+            throw new AccountBlockedException();
+        }
+
         String token = jwtService.generateToken(loggedUser);
 
         String profileImageUrl = null;
@@ -407,7 +414,8 @@ public class UserService {
                 loggedUser.getSurname(),
                 loggedUser.getEmail(),
                 token,
-                profileImageUrl);
+                profileImageUrl,
+                loggedUser.getSystemRole());
     }
 
     public ProfileResponse getProfile(Long userId) {
