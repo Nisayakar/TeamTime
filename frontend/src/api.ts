@@ -1,4 +1,5 @@
 import { broadcastSyncEvent, subscribeToSync } from "./sync";
+import type { SystemRole } from "./types/admin";
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim();
 const TOKEN_STORAGE_KEY = "token";
@@ -31,6 +32,7 @@ type LoginUser = {
     email: string;
     token: string;
     profileImageUrl?: string | null;
+    systemRole?: SystemRole;
 }
 
 export function saveAuth(loginUser: LoginUser) {
@@ -42,7 +44,8 @@ export function saveAuth(loginUser: LoginUser) {
             name: loginUser.name,
             surname: loginUser.surname,
             email: loginUser.email,
-            profileImageUrl: loginUser.profileImageUrl
+            profileImageUrl: loginUser.profileImageUrl,
+            systemRole: loginUser.systemRole
         })
     );
     window.dispatchEvent(new Event("user-updated"));
@@ -83,14 +86,50 @@ export function getStoredUser() {
     return JSON.parse(data);
 }
 
+export function isAdminUser() {
+    return getStoredUser()?.systemRole === "ADMIN";
+}
+
+/** Sayfa yenilenince sistem rolünü /profile'dan alıp kayıtlı kullanıcıya yazar (menü ve rota için). */
+export async function refreshSystemRole() {
+    if (!isAuthenticated()) {
+        return;
+    }
+
+    try {
+        const response = await apiFetch("/profile");
+
+        if (!response.ok) {
+            return;
+        }
+
+        const profile = await response.json();
+        const stored = getStoredUser();
+        const systemRole: SystemRole = profile.systemRole === "ADMIN" ? "ADMIN" : "USER";
+
+        if (stored && stored.systemRole !== systemRole) {
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...stored, systemRole }));
+            window.dispatchEvent(new Event("user-updated"));
+        }
+    } catch {
+        // Ağ hatasında mevcut kayıtlı rol korunur
+    }
+}
+
 export function updateStoredUser(user: {
     id: number;
     name: string;
     surname: string;
     email: string;
     profileImageUrl?: string | null;
+    systemRole?: SystemRole;
 }) {
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    // Sistem rolü gelmediyse (ör. eski bir yanıt) kayıtlı değer korunur
+    const systemRole = user.systemRole ?? getStoredUser()?.systemRole;
+    localStorage.setItem(
+        USER_STORAGE_KEY,
+        JSON.stringify(systemRole === undefined ? user : { ...user, systemRole })
+    );
     window.dispatchEvent(new Event("user-updated"));
     broadcastSyncEvent("USER_UPDATED");
 }
