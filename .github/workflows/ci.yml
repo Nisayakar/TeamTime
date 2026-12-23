@@ -152,9 +152,117 @@ jobs:
           name: unit-kapsam-raporu
           path: backend/target/site/jacoco/
 
+  frontend-test:
+    name: Frontend Test
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+
+      - name: Node 22 kur
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Frontend testlerini çalıştır
+        # Jenkinsfile ile aynı: testler frontend/.env olmadan da API adresine ihtiyaç duyar (.env.example ile aynı)
+        env:
+          VITE_API_BASE_URL: http://localhost:8085/api
+        run: |
+          rm -rf reports
+          npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+
+      - name: Test özetini yaz
+        if: always()
+        run: |
+          rapor=reports/junit.xml
+
+          {
+            echo "## Frontend Test Sonuçları"
+            echo
+
+            if [ ! -f "$rapor" ]; then
+              echo "Test raporu bulunamadı — derleme veya kurulum aşamasında hata oluşmuş olabilir."
+              exit 0
+            fi
+
+            echo "| Test dosyası | Toplam | Geçen | Başarısız | Hata | Atlanan |"
+            echo "|---|---|---|---|---|---|"
+
+            toplam=0
+            gecen=0
+            basarisiz=0
+            liste=""
+
+            while IFS= read -r etiket; do
+              nitelik() { echo "$etiket" | sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p"; }
+
+              ad=$(nitelik name)
+              t=$(nitelik tests)
+              f=$(nitelik failures)
+              e=$(nitelik errors)
+              a=$(nitelik skipped)
+              g=$((t - f - e - a))
+              echo "| ${ad##*/} | $t | $g | $f | $e | $a |"
+
+              toplam=$((toplam + t))
+              gecen=$((gecen + g))
+              basarisiz=$((basarisiz + f + e))
+            done < <(grep -o '<testsuite [^>]*>' "$rapor")
+
+            hatalilar=$(awk '
+              /<testcase / {
+                dosya = ""; metot = ""
+                if (match($0, / classname="[^"]*"/)) {
+                  dosya = substr($0, RSTART + 12, RLENGTH - 13)
+                  sub(/.*\//, "", dosya)
+                }
+                if (match($0, / name="[^"]*"/)) metot = substr($0, RSTART + 7, RLENGTH - 8)
+                acik = ($0 !~ /\/>[[:space:]]*$/)
+                next
+              }
+              acik && /^[[:space:]]*<(failure|error)[ \/>]/ {
+                print "- " dosya (metot == "" ? "" : " › " metot)
+                acik = 0
+              }
+              /<\/testcase>/ { acik = 0 }
+            ' "$rapor")
+            if [ -n "$hatalilar" ]; then
+              liste="$hatalilar"$'\n'
+            fi
+
+            echo
+            echo "**Toplam: $toplam test, $gecen geçti, $basarisiz başarısız**"
+
+            if [ -n "$liste" ]; then
+              echo
+              echo "### Başarısız testler"
+              echo
+              printf '%s' "$liste"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test raporunu kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: frontend-test-raporu
+          path: frontend/reports/
+          if-no-files-found: ignore
+
   integration-test:
     name: Integration Test
-    needs: unit-test
+    needs: [unit-test, frontend-test]
     runs-on: ubuntu-latest
 
     services:
