@@ -18,6 +18,7 @@ import com.teamtime.entity.PendingRegistration;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.Project;
 import com.teamtime.entity.Task;
+import com.teamtime.entity.SystemRole;
 import com.teamtime.entity.Team;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
@@ -571,6 +572,13 @@ public class UserService {
     @Transactional
     public void deleteProfile(Long userId) {
         User user = findUserById(userId);
+
+        // Sistemde en az bir yönetici kalmalı: son yönetici kendi hesabını silemez
+        if (user.getSystemRole() == SystemRole.ADMIN
+                && userRepository.countBySystemRole(SystemRole.ADMIN) <= 1) {
+            throw new ConflictException("Sistemdeki son yönetici hesabını silemez. Önce başka bir kullanıcıyı yönetici yapın.");
+        }
+
         String email = normalizeEmail(user.getEmail());
 
         notificationRepository.deleteByRecipientId(userId);
@@ -750,7 +758,8 @@ public class UserService {
                 user.getSurname(),
                 user.getUsername(),
                 user.getEmail(),
-                profileImageUrl);
+                profileImageUrl,
+                user.getSystemRole());
     }
 
     private void updateVerificationCode(PendingRegistration pendingRegistration, String code) {
