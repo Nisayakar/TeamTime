@@ -1704,6 +1704,42 @@ class UserServiceTests {
         verifyNoInteractions(takimDeposu);
     }
 
+    @Test
+    @DisplayName("deleteProfile: sistemdeki son yönetici hesabını silemez, hiçbir kayıt silinmez")
+    void sonYoneticiHesabiniSilemez() {
+        // Hazırla
+        User yonetici = kullaniciHazirla();
+        yonetici.setSystemRole(SystemRole.ADMIN);
+        when(kullaniciDeposu.countBySystemRole(SystemRole.ADMIN)).thenReturn(1L);
+
+        // Çalıştır
+        ConflictException hata = assertThrows(ConflictException.class,
+                () -> kullaniciServisi.deleteProfile(KULLANICI_ID));
+
+        // Kontrol et
+        assertTrue(hata.getMessage().contains("son yönetici"));
+        verify(kullaniciDeposu, never()).delete(any());
+        verifyNoInteractions(bildirimDeposu, uyeDeposu, projeDeposu);
+    }
+
+    @Test
+    @DisplayName("deleteProfile: başka yönetici varken yönetici hesabını silebilir")
+    void baskaYoneticiVarkenYoneticiHesabiniSiler() {
+        // Hazırla
+        User yonetici = kullaniciHazirla();
+        yonetici.setSystemRole(SystemRole.ADMIN);
+        when(kullaniciDeposu.countBySystemRole(SystemRole.ADMIN)).thenReturn(2L);
+        when(uyeDeposu.findByUserIdAndRoleIn(KULLANICI_ID, List.of("OWNER"))).thenReturn(List.of());
+        when(uyeDeposu.findByUserIdAndRoleIn(KULLANICI_ID, List.of("ADMIN", "MEMBER"))).thenReturn(List.of());
+        when(projeDeposu.findByUserIdAndTeamIsNull(KULLANICI_ID)).thenReturn(List.of());
+
+        // Çalıştır
+        kullaniciServisi.deleteProfile(KULLANICI_ID);
+
+        // Kontrol et
+        verify(kullaniciDeposu).delete(yonetici);
+    }
+
     @ParameterizedTest
     @CsvSource({"MEMBER,ADMIN,1", "ADMIN,MEMBER,0", "MEMBER,MEMBER,0", "OWNER,MEMBER,1"})
     @DisplayName("deleteProfile: sahiplik önce yöneticiye, yoksa ilk üyeye devredilir ve projeler aktarılır")

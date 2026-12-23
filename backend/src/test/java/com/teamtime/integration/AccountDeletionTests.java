@@ -118,6 +118,33 @@ class AccountDeletionTests {
     }
 
     @Test
+    void lastSystemAdminCannotDeleteOwnAccount() throws Exception {
+        owner.setSystemRole(com.teamtime.entity.SystemRole.ADMIN);
+        userRepository.save(owner);
+
+        mockMvc.perform(delete("/api/profile")
+                        .header(AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("son yönetici")));
+
+        assertThat(userRepository.findById(owner.getId())).isPresent();
+    }
+
+    @Test
+    void systemAdminCanDeleteOwnAccountWhenAnotherAdminExists() throws Exception {
+        owner.setSystemRole(com.teamtime.entity.SystemRole.ADMIN);
+        userRepository.save(owner);
+        otherUser.setSystemRole(com.teamtime.entity.SystemRole.ADMIN);
+        userRepository.save(otherUser);
+
+        mockMvc.perform(delete("/api/profile")
+                        .header(AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(owner.getId())).isEmpty();
+    }
+
+    @Test
     void deleteProfileWithoutTokenReturnsUnauthorized() throws Exception {
         mockMvc.perform(delete("/api/profile"))
                 .andExpect(status().isUnauthorized())

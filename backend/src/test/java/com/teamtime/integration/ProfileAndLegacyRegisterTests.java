@@ -105,6 +105,22 @@ class ProfileAndLegacyRegisterTests {
     }
 
     @Test
+    void profileResponseIncludesSystemRole() throws Exception {
+        mockMvc.perform(get("/api/profile")
+                        .header(AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.systemRole").value("USER"));
+
+        owner.setSystemRole(com.teamtime.entity.SystemRole.ADMIN);
+        userRepository.save(owner);
+
+        mockMvc.perform(get("/api/profile")
+                        .header(AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.systemRole").value("ADMIN"));
+    }
+
+    @Test
     void profileUpdateValidationReturnsBadRequest() throws Exception {
         mockMvc.perform(put("/api/profile")
                         .header(AUTHORIZATION, bearer(owner))
