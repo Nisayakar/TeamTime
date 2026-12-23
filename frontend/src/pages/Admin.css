@@ -1,0 +1,118 @@
+/* Yönetim sayfası: mevcut dashboard-v2 ve ui.css bileşenlerini tamamlayan küçük ek stiller */
+.admin-stats {
+    margin-bottom: 24px;
+}
+
+/* Beş kart: geniş ekranda tek satır, daha dar ekranlarda dashboard ızgarası gibi akar */
+@media (min-width: 1200px) {
+    .admin-stats-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+.admin-stat-card .dashboard-v2-status-card-header {
+    margin-bottom: 1.25rem;
+}
+
+.admin-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--tt-space-4);
+    padding: var(--tt-space-6);
+    border: 1px solid var(--tt-border);
+    border-radius: var(--tt-radius-lg);
+    background: var(--tt-surface);
+    box-shadow: var(--tt-shadow-sm);
+}
+
+.admin-tabs {
+    display: flex;
+    gap: var(--tt-space-2);
+    border-bottom: 1px solid var(--tt-border);
+}
+
+.admin-tab {
+    margin-bottom: -1px;
+    padding: var(--tt-space-3) var(--tt-space-4);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--tt-text-muted);
+    font: inherit;
+    font-size: var(--tt-font-size-md);
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease;
+}
+
+.admin-tab:hover {
+    color: var(--tt-text);
+}
+
+.admin-tab.is-active {
+    border-bottom-color: var(--tt-primary);
+    color: var(--tt-primary);
+}
+
+.admin-tab:focus-visible {
+    outline: 3px solid var(--tt-focus-ring);
+    outline-offset: 2px;
+}
+
+.admin-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--tt-space-3);
+    margin-bottom: var(--tt-space-4);
+}
+
+.admin-search {
+    flex: 1 1 280px;
+    max-width: 420px;
+}
+
+.admin-table {
+    min-width: 760px;
+}
+
+/* Görev tablosundaki satır tıklama davranışı burada yok */
+.admin-table tbody tr {
+    cursor: default;
+}
+
+.admin-table th:last-child,
+.admin-table td:last-child {
+    text-align: right;
+}
+
+.admin-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--tt-space-2);
+}
+
+.admin-muted {
+    color: var(--tt-text-muted);
+    font-size: var(--tt-font-size-sm);
+}
+
+.admin-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--tt-space-3);
+    margin-top: var(--tt-space-4);
+}
+
+.admin-pagination-buttons {
+    display: flex;
+    gap: var(--tt-space-2);
+}
+
+@media (max-width: 640px) {
+    .admin-panel {
+        padding: var(--tt-space-4);
+    }
+}
