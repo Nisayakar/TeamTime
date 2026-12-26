@@ -7,6 +7,7 @@ import com.teamtime.entity.User;
 import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.service.InvitationRateLimiter;
 import com.teamtime.service.NotificationService;
 import com.teamtime.service.TeamInvitationService;
 import com.teamtime.service.TeamService;
@@ -37,7 +38,8 @@ public class TeamInvitationServiceDebugTests {
                 teamMemberRepository,
                 userRepository,
                 notificationService,
-                null
+                null,
+                Mockito.mock(InvitationRateLimiter.class)
         );
 
         User inviter = new User();

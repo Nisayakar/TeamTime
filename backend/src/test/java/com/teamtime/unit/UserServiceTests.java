@@ -48,6 +48,7 @@ import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.security.JwtService;
 import com.teamtime.service.EmailVerificationMailService;
+import com.teamtime.service.MailOutboxService;
 import com.teamtime.service.FileStorageService;
 import com.teamtime.service.TaskAttachmentService;
 import com.teamtime.service.UserService;
@@ -88,6 +89,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -164,6 +167,9 @@ class UserServiceTests {
 
     @Mock
     private FileStorageService dosyaServisi;
+
+    @Mock
+    private MailOutboxService gidenKutusu;
 
     @InjectMocks
     private UserService kullaniciServisi;
@@ -273,7 +279,7 @@ class UserServiceTests {
                 () -> kullaniciServisi.requestRegistrationCode(kayitIstegi("alikaya")));
 
         // Kontrol et
-        verifyNoInteractions(postaServisi, kodUretici);
+        verifyNoInteractions(gidenKutusu, postaServisi, kodUretici);
     }
 
     @ParameterizedTest
@@ -505,7 +511,7 @@ class UserServiceTests {
                 () -> kullaniciServisi.resendRegistrationCode(new ResendRegistrationCodeRequest(EPOSTA)));
 
         // Kontrol et
-        verifyNoInteractions(postaServisi, kodUretici);
+        verifyNoInteractions(gidenKutusu, postaServisi, kodUretici);
     }
 
     // ---------------- giriş ----------------
@@ -543,7 +549,9 @@ class UserServiceTests {
 
         // Kontrol et
         assertEquals("Email veya şifre hatalı", hata.getMessage());
-        verifyNoInteractions(jwtServisi, sifreleyici);
+        verifyNoInteractions(jwtServisi);
+        // Yanıt süresi hesabı ele vermesin: kayıtsız e-postada da bir BCrypt karşılaştırması yapılır
+        verify(sifreleyici).matches(eq("parola123"), argThat(ozet -> ozet.startsWith("$2a$10$") && ozet.length() == 60));
     }
 
     @Test
@@ -655,7 +663,7 @@ class UserServiceTests {
         assertEquals(OZET, istek.getVerificationCodeHash());
         assertFalse(istek.isVerified());
         sureleriKontrolEt(once, istek.getExpiresAt(), istek.getResendAvailableAt());
-        verify(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
+        verify(gidenKutusu).enqueuePasswordResetCode(eq(EPOSTA), eq(KOD), any(Instant.class));
     }
 
     @Test
@@ -688,25 +696,23 @@ class UserServiceTests {
 
         // Kontrol et
         assertEquals(tarafsizMesaj(), sonuc);
-        verifyNoInteractions(sifirlamaDeposu, postaServisi, kodUretici);
+        verifyNoInteractions(sifirlamaDeposu, gidenKutusu, postaServisi, kodUretici);
     }
 
     @Test
-    @DisplayName("requestPasswordResetCode: posta gönderilemezse aynı mesaj döner ve bekleme süresi kaldırılır")
-    void sifirlamaPostaHatasiSizdirmaz() {
+    @DisplayName("requestPasswordResetCode: mail istek sırasında gönderilmez, kodun süresiyle giden kutusuna yazılır")
+    void sifirlamaMailiGidenKutusunaYazilir() {
         // Hazırla
         kullaniciEpostaIleBulunur();
         yeniKodHazirla(EPOSTA);
         PasswordResetRequest istek = sifirlamaIstegiHazirla();
-        doThrow(new EmailDeliveryException("gönderilemedi", new RuntimeException()))
-                .when(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
 
         // Çalıştır
-        String sonuc = kullaniciServisi.requestPasswordResetCode(new PasswordResetCodeRequest(EPOSTA));
+        kullaniciServisi.requestPasswordResetCode(new PasswordResetCodeRequest(EPOSTA));
 
         // Kontrol et
-        assertEquals(tarafsizMesaj(), sonuc);
-        assertFalse(istek.getResendAvailableAt().isAfter(Instant.now()));
+        verify(gidenKutusu).enqueuePasswordResetCode(EPOSTA, KOD, istek.getExpiresAt());
+        verifyNoInteractions(postaServisi);
     }
 
     // ---------------- şifre sıfırlama: kod doğrulama ----------------
@@ -898,7 +904,7 @@ class UserServiceTests {
         // Kontrol et
         assertEquals(tarafsizMesaj(), sonuc);
         verify(sifirlamaDeposu).save(istek);
-        verify(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
+        verify(gidenKutusu).enqueuePasswordResetCode(eq(EPOSTA), eq(KOD), any(Instant.class));
     }
 
     @Test
@@ -912,7 +918,7 @@ class UserServiceTests {
 
         // Kontrol et
         assertEquals(tarafsizMesaj(), sonuc);
-        verifyNoInteractions(sifirlamaDeposu, postaServisi);
+        verifyNoInteractions(sifirlamaDeposu, gidenKutusu, postaServisi);
     }
 
     @Test
@@ -928,7 +934,7 @@ class UserServiceTests {
 
         // Kontrol et
         verify(sifirlamaDeposu).save(any(PasswordResetRequest.class));
-        verify(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
+        verify(gidenKutusu).enqueuePasswordResetCode(eq(EPOSTA), eq(KOD), any(Instant.class));
     }
 
     @Test
@@ -943,7 +949,7 @@ class UserServiceTests {
 
         // Kontrol et
         assertEquals(tarafsizMesaj(), sonuc);
-        verifyNoInteractions(postaServisi, kodUretici);
+        verifyNoInteractions(gidenKutusu, postaServisi, kodUretici);
     }
 
     // ---------------- profil ----------------
@@ -1403,7 +1409,7 @@ class UserServiceTests {
                 KULLANICI_ID, new EmailChangeCodeRequest(YENI_EPOSTA)));
 
         // Kontrol et
-        verifyNoInteractions(postaServisi, kodUretici);
+        verifyNoInteractions(gidenKutusu, postaServisi, kodUretici);
     }
 
     @Test
@@ -1688,7 +1694,7 @@ class UserServiceTests {
         // Kontrol et
         assertEquals(0, istek.getFailedAttempts());
         assertNull(istek.getLockedUntil());
-        verify(postaServisi).sendPasswordResetCode(EPOSTA, KOD);
+        verify(gidenKutusu).enqueuePasswordResetCode(eq(EPOSTA), eq(KOD), any(Instant.class));
     }
 
     // ---------------- hesap silme ----------------
@@ -1713,6 +1719,7 @@ class UserServiceTests {
                 uyeDeposu, gorevDeposu, projeDeposu, kullaniciDeposu);
         sira.verify(bildirimDeposu).deleteByRecipientId(KULLANICI_ID);
         sira.verify(sifirlamaDeposu).deleteByEmail(EPOSTA);
+        verify(gidenKutusu).discard(EPOSTA);
         sira.verify(bekleyenKayitDeposu).deleteByEmail(EPOSTA);
         sira.verify(epostaDegisimDeposu).deleteByUserId(KULLANICI_ID);
         sira.verify(uyeDeposu).delete(adminUyelik);

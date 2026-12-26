@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,10 +34,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.PendingRegistration;
 import com.teamtime.entity.User;
+import com.teamtime.repository.MailOutboxRepository;
 import com.teamtime.repository.PasswordResetRequestRepository;
 import com.teamtime.repository.PendingRegistrationRepository;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.service.MailOutboxService;
 import com.teamtime.service.VerificationCodeGenerator;
+import com.teamtime.testsupport.GidenKutusu;
 
 @IntegrationTest
 @SpringBootTest
@@ -73,11 +77,23 @@ class SifreSifirlamaGuvenlikTests {
     @Autowired
     private PasswordEncoder sifreleyici;
 
+    @Autowired
+    private MailOutboxService gidenKutusu;
+
+    @Autowired
+    private MailOutboxRepository gidenKutusuDeposu;
+
     @MockBean
     private VerificationCodeGenerator kodUretici;
 
     @MockBean
     private JavaMailSender postaGonderici;
+
+    /** Önceki testten kalan bekleyen mail, gönderim sayılarını bozmasın. */
+    @BeforeEach
+    void gidenKutusunuTemizle() {
+        gidenKutusuDeposu.deleteAll();
+    }
 
     // ---------------- şifre sıfırlama ----------------
 
@@ -115,6 +131,7 @@ class SifreSifirlamaGuvenlikTests {
         int durum = sifirlamaKoduIste(kullanici.getEmail());
 
         // Kontrol et
+        GidenKutusu.bosalt(gidenKutusu);
         assertAll(
                 // 429 dönmek kayıtsız e-postadan ayırt ettirirdi; koruma "mail gönderilmez" ile sağlanır
                 () -> assertEquals(200, durum, "Yanıt kayıtsız e-postayla aynı olmalı"),
@@ -293,9 +310,12 @@ class SifreSifirlamaGuvenlikTests {
         PasswordResetRequest istek = sifirlamaDeposu.findByEmail(eposta).orElseThrow();
         istek.setResendAvailableAt(Instant.now().minusSeconds(1));
         sifirlamaDeposu.save(istek);
+        GidenKutusu.bosalt(gidenKutusu);
 
         // Çalıştır
         int durum = gonder("/api/auth/password/resend-code", Map.of("email", eposta));
+
+        GidenKutusu.bosalt(gidenKutusu);
 
         // Kontrol et
         assertAll(
@@ -313,6 +333,7 @@ class SifreSifirlamaGuvenlikTests {
         int gecersiz = gonder("/api/auth/password/resend-code", Map.of("email", "eposta-degil"));
 
         // Kontrol et
+        GidenKutusu.bosalt(gidenKutusu);
         assertAll(
                 () -> assertEquals(200, kayitsiz),
                 () -> assertEquals(400, gecersiz),

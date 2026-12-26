@@ -13,6 +13,7 @@ import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.service.InvitationRateLimiter;
 import com.teamtime.service.NotificationService;
 import com.teamtime.service.TeamInvitationService;
 import org.junit.jupiter.api.AfterEach;
@@ -65,6 +66,9 @@ class TeamInvitationServiceTests {
 
     @Mock
     private TeamRepository takimDeposu;
+
+    @Mock
+    private InvitationRateLimiter hizSiniri;
 
     @InjectMocks
     private TeamInvitationService davetServisi;

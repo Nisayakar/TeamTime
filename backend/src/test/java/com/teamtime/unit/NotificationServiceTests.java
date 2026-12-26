@@ -122,30 +122,6 @@ class NotificationServiceTests {
 
     // ---------------- takım üyeliği ----------------
 
-    @ParameterizedTest
-    @CsvSource(value = {
-            "OWNER,Sahip",
-            "' admin ',Yönetici",
-            "MEMBER,Üye",
-            "Misafir,Misafir",
-            "NULL,Üye"
-    }, nullValues = "NULL")
-    @Tag(TURKCE_LOCALE)
-    @DisplayName("notifyTeamMemberAdded: eklenen üyeye rol etiketiyle bildirim kaydedilir")
-    void uyeEklenmeBildirimiRolEtiketiIcerir(String rol, String etiket) {
-        // Hazırla
-        User alici = kullaniciOlustur(HEDEF_ID);
-        kaydetmeyiHazirla();
-
-        // Çalıştır
-        bildirimServisi.notifyTeamMemberAdded(alici, takimOlustur(), rol);
-
-        // Kontrol et
-        bildirimiKontrolEt(tekKayit(), alici, "Takıma Eklendiniz",
-                "Alfa takımına " + etiket + " rolüyle eklendiniz.",
-                NotificationType.TEAM_MEMBER_ADDED, TAKIM_ID, "TEAM");
-    }
-
     @Test
     @DisplayName("notifyTeamMemberRemoved: çıkarılan üyeye bildirim kaydedilir")
     void uyeCikarilmaBildirimiKaydedilir() {

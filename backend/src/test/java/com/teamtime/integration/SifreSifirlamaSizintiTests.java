@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -32,6 +33,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.User;
+import com.teamtime.repository.MailOutboxRepository;
+import com.teamtime.service.MailOutboxService;
+import com.teamtime.testsupport.GidenKutusu;
 import com.teamtime.repository.PasswordResetRequestRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.testsupport.IntegrationTest;
@@ -64,6 +68,12 @@ class SifreSifirlamaSizintiTests {
     @Autowired
     private PasswordResetRequestRepository sifirlamaDeposu;
 
+    @Autowired
+    private MailOutboxService gidenKutusu;
+
+    @Autowired
+    private MailOutboxRepository gidenKutusuDeposu;
+
     @MockBean
     private JavaMailSender postaGonderici;
 
@@ -76,6 +86,10 @@ class SifreSifirlamaSizintiTests {
 
             List<String> kayitliYanitlar = ucKez(adres, kayitli.getEmail());
             List<String> kayitsizYanitlar = ucKez(adres, kayitsiz);
+
+            // Yanıtlar dönene kadar SMTP'ye hiç gidilmemiş olmalı: süre hesabı ele verirdi
+            verify(postaGonderici, never()).send(mektup(kayitli.getEmail()));
+            GidenKutusu.bosalt(gidenKutusu);
 
             assertAll(adres,
                     () -> assertEquals(kayitsizYanitlar, kayitliYanitlar),
@@ -97,18 +111,27 @@ class SifreSifirlamaSizintiTests {
         istek.setResendAvailableAt(Instant.now().minusSeconds(1));
         sifirlamaDeposu.save(istek);
 
+        GidenKutusu.bosalt(gidenKutusu);
         assertEquals(ucKez(ISTE, benzersiz() + "@ornek.com"), ucKez(ISTE, kayitli.getEmail()));
+        GidenKutusu.bosalt(gidenKutusu);
         verify(postaGonderici, times(1)).send(mektup(kayitli.getEmail()));
     }
 
     @Test
-    @DisplayName("Posta gönderilemese de kayıtlı e-posta aynı yanıtı alır ve hemen yeniden deneyebilir")
+    @DisplayName("Posta gönderilemese de yanıt aynıdır; mail giden kutusunda kalır ve sonra gönderilir")
     void postaHatasiSizdirmaz() throws Exception {
         User kayitli = kullaniciOlustur();
         doThrow(new MailSendException("kapali")).when(postaGonderici).send(any(SimpleMailMessage.class));
 
         assertEquals(ucKez(ISTE, benzersiz() + "@ornek.com"), ucKez(ISTE, kayitli.getEmail()));
-        verify(postaGonderici, times(3)).send(mektup(kayitli.getEmail()));
+        GidenKutusu.bosalt(gidenKutusu);
+        verify(postaGonderici, times(1)).send(mektup(kayitli.getEmail()));
+
+        doNothing().when(postaGonderici).send(any(SimpleMailMessage.class));
+        GidenKutusu.siradakiniHemenDene(gidenKutusuDeposu);
+        GidenKutusu.bosalt(gidenKutusu);
+        verify(postaGonderici, times(2)).send(mektup(kayitli.getEmail()));
+        assertEquals(0, gidenKutusuDeposu.count());
     }
 
     @Test

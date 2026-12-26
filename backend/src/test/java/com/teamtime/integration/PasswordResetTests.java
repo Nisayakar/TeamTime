@@ -31,8 +31,10 @@ import com.teamtime.entity.User;
 import com.teamtime.exception.VerificationCodeException;
 import com.teamtime.repository.PasswordResetRequestRepository;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.service.MailOutboxService;
 import com.teamtime.service.UserService;
 import com.teamtime.service.VerificationCodeGenerator;
+import com.teamtime.testsupport.GidenKutusu;
 
 @IntegrationTest
 @SpringBootTest
@@ -56,6 +58,9 @@ class PasswordResetTests {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private MailOutboxService mailOutboxService;
 
     @MockBean
     private VerificationCodeGenerator verificationCodeGenerator;
@@ -164,6 +169,7 @@ class PasswordResetTests {
         assertThat(response).contains("Eğer bu e-posta adresiyle kayıtlı bir hesap varsa");
         assertThat(passwordResetRequestRepository.findByEmail("ayse@example.com").orElseThrow()
                 .getVerificationCodeHash()).isEqualTo(first);
+        GidenKutusu.bosalt(mailOutboxService);
         verify(javaMailSender, times(1)).send(any(SimpleMailMessage.class));
     }
 
