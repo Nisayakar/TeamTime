@@ -34,17 +34,22 @@ Filtre kurallari: `kapsam/FiltreKurallari.java`. Kapi kurallari: `karar/KapiKura
 
 ## LLM
 
-`GEMINI_API_KEY` varsa Gemini (varsayilan `gemini-3.8-flash`, yogunsa `gemini-3.6-flash`; `GEMINI_MODEL` ile tek model secilir), olmazsa Ollama
+`GEMINI_API_KEY` varsa Gemini (varsayilan `gemini-3.8-flash`, yogunsa `gemini-3.6-flash`, o da olmazsa `gemini-3.5-flash-lite`; `GEMINI_MODEL` ile tek model secilir), olmazsa Ollama
 (`OLLAMA_URL`, `OLLAMA_MODEL`), o da olmazsa LLM'siz rapor. Yalnizca ilgili metotlarin kaynak kodu gonderilir;
 ayar dosyalari gonderilmez. Ucretsiz Gemini katmaninda gonderilen icerik Google tarafindan urun gelistirmede
-kullanilabilir. En fazla 4 cagri yapilir (40 metot).
+kullanilabilir. Metot yorumu icin en fazla 4 istem gonderilir (40 metot). Raporda bu kosudaki toplam LLM
+istegi (yeniden denemeler dahil) ve yanit veren model yazar.
 
 ## Gereksinimler
 
 `gereksinimler.json` vizyon/kapsam PDF'lerinden LLM ile bir kez uretilip gozden gecirilir ve commitlenir
 (`durum`: `uygulandi` / `kapsam_disi`). Her kosuda testlerle eslestirilir (LLM varsa LLM, yoksa anahtar
 kelime); raporda "Testi olmayan gereksinimler" ve "Planlanan, henuz uygulanmamis" bolumleri cikar.
-Kapi kurali degildir. Yeniden uretmek (elle duzeltmelerin uzerine yazar):
+Kapi kurali degildir.
+
+LLM eslestirmesi `gereksinim-eslesmeleri.json` dosyasinda saklanir (gereksinim ve test listesinin hash'i ile);
+ikisi de degismedikce LLM cagrilmaz. Dosyayi commitleyin; test ekleyip sildikten sonra yeniden uretilir.
+Yeniden uretmek (elle duzeltmelerin uzerine yazar):
 
 ```bash
 bash ai-agent/run.sh ajan --gereksinim-uret
@@ -64,6 +69,10 @@ Adresler `E2E_API_URL`, `MAILPIT_URL` (ya da `--api-url`, `--mailpit-url`), admi
 1 tokensiz 401, 2 admin uclari 403, 3 bozuk girdide 5xx yok, 4 IDOR, 5 kayitli/kayitsiz hesap ayirt
 edilemez, 6 hassas alan yok (uyari). 1-5 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
 Cikti: `rapor/kesif.md`, `kesif.json`; sonraki kapsam raporu da bu sonucu icerir.
+
+Bilincli kabul edilen bulgular `kabul-edilen-riskler.txt` dosyasina `uc nokta | kontrol no | gerekce` olarak
+yazilir: K6'yi dusurmez, raporda ayri "kabul edilen riskler" bolumunde gorunur, artik tetiklenmeyen satir
+uyari verir.
 
 ## Hata analizi
 

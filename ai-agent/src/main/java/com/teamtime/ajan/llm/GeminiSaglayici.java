@@ -20,6 +20,10 @@ public final class GeminiSaglayici implements LlmSaglayici {
     /** Varsayilan model yogunsa (503) denenir; GEMINI_MODEL verilmisse kullanilmaz. Ayni tarihte dogrulandi. */
     public static final String YEDEK_MODEL = "gemini-3.6-flash";
 
+    /** Ikisi de basarisizsa denenir (kotasi daha genis). ai.google.dev fiyat sayfasinda ucretsiz katmanda ve
+     * ListModels'ta mevcut: 2026-12-26. */
+    public static final String HAFIF_MODEL = "gemini-3.5-flash-lite";
+
     private final String anahtar;
     private final String model;
     private final HttpTasima tasima;

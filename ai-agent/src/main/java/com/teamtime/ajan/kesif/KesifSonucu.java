@@ -5,7 +5,18 @@ import java.util.List;
 
 /** Kesif kosusunun sonucu (kesif.json). Metinler maskelenmis halde tutulur. */
 public record KesifSonucu(String olusturma, String hedef, List<String> notlar, List<Kontrol> kontroller,
-                          List<Bulgu> uyarilar, List<Senaryo> senaryolar, List<String> acikUclar) {
+                          List<Bulgu> uyarilar, List<Senaryo> senaryolar, List<String> acikUclar,
+                          List<KabulEdilen> kabulEdilen, List<String> kullanilmayanIstisnalar) {
+
+    /** Onceki surumle yazilmis kesif.json'da istisna alanlari yoktur. */
+    public KesifSonucu {
+        kabulEdilen = kabulEdilen == null ? List.of() : kabulEdilen;
+        kullanilmayanIstisnalar = kullanilmayanIstisnalar == null ? List.of() : kullanilmayanIstisnalar;
+    }
+
+    /** Istisna dosyasindaki bir satirla eslestigi icin K6'ya girmeyen bulgu. */
+    public record KabulEdilen(int kontrol, String uc, String gerekce, String gercek) {
+    }
 
     /** @param no 1-6; 1-5 K6 kapsamindadir */
     public record Kontrol(int no, String ad, int gecen, List<Bulgu> kalan) {

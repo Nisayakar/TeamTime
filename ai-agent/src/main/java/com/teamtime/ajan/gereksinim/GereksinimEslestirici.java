@@ -1,5 +1,6 @@
 package com.teamtime.ajan.gereksinim;
 
+import java.io.IOException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.teamtime.ajan.llm.Ascii;
 import com.teamtime.ajan.llm.JsonYaniti;
@@ -30,8 +31,19 @@ public final class GereksinimEslestirici {
             "ilgil", "tarafi", "uzeri", "goste", "sagla", "yapab", "edile", "edebi", "olabi", "test", "tests");
 
     public Sonuc eslestir(List<Gereksinim> tumu, List<TestListesi.Test> testler, LlmZinciri llm) {
+        return eslestir(tumu, testler, llm, null);
+    }
+
+    /** @param onbellek null: onbellek kullanilmaz. Yalnizca LLM sonucu saklanir, anahtar kelime sonucu degil. */
+    public Sonuc eslestir(List<Gereksinim> tumu, List<TestListesi.Test> testler, LlmZinciri llm,
+                          EslesmeOnbellegi onbellek) {
         List<Gereksinim> gereksinimler = tumu.stream().filter(Gereksinim::uygulandi).toList();
         List<Gereksinim> planlanan = tumu.stream().filter(g -> !g.uygulandi()).toList();
+        String ozet = EslesmeOnbellegi.ozet(gereksinimler, testler);
+        Optional<EslesmeOnbellegi.Kayit> kayit = onbellek == null ? Optional.empty() : onbellek.oku(ozet);
+        if (kayit.isPresent()) {
+            return sonuc("LLM onbellegi: " + kayit.get().model(), gereksinimler, kayit.get().eslesmeler(), planlanan);
+        }
         Optional<Map<String, List<String>>> yanit = llm.sor(istem(gereksinimler, testler),
                 m -> JsonYaniti.dizi(m, "eslesmeler").map(d -> coz(d, testler))
                         // Hicbir bilinen kimlik yoksa yanit ise yaramaz
@@ -39,8 +51,21 @@ public final class GereksinimEslestirici {
         if (yanit.isEmpty()) {
             return new Sonuc("anahtar kelime", anahtarKelimeyle(gereksinimler, testler), planlanan);
         }
-        return new Sonuc("LLM: " + String.join(", ", llm.kullanilan()), gereksinimler.stream()
-                .map(g -> new Eslesme(g, yanit.get().getOrDefault(g.id(), List.of()))).toList(), planlanan);
+        String model = String.join(", ", llm.kullanilan());
+        if (onbellek != null) {
+            try {
+                onbellek.yaz(ozet, model, yanit.get());
+            } catch (IOException e) {
+                System.out.println("UYARI: eslestirme onbellegi yazilamadi: " + e.getMessage());
+            }
+        }
+        return sonuc("LLM: " + model, gereksinimler, yanit.get(), planlanan);
+    }
+
+    private static Sonuc sonuc(String yontem, List<Gereksinim> gereksinimler, Map<String, List<String>> eslesen,
+                               List<Gereksinim> planlanan) {
+        return new Sonuc(yontem, gereksinimler.stream()
+                .map(g -> new Eslesme(g, eslesen.getOrDefault(g.id(), List.of()))).toList(), planlanan);
     }
 
     private static String istem(List<Gereksinim> gereksinimler, List<TestListesi.Test> testler) {

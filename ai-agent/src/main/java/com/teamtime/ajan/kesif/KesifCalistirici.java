@@ -42,6 +42,8 @@ public final class KesifCalistirici {
             throw new IOException("E2E_ADMIN_PASSWORD tanimli degil (e2e/.env).");
         }
         UcKatalogu katalog = UcKatalogu.oku(kok);
+        // Bozuk istisna dosyasi, test verisi olusturulmadan once bildirilir
+        KabulEdilenRiskler riskler = KabulEdilenRiskler.oku(kok);
         List<String> notlar = new ArrayList<>();
         Kontroller.Defter defter = new Kontroller.Defter();
         Kontroller kontroller = new Kontroller(api, katalog, defter, kurucu, notlar);
@@ -86,11 +88,13 @@ public final class KesifCalistirici {
         if (llm.kullanilan().isEmpty()) {
             notlar.add("LLM senaryolari calistirilmadi (LLM yok); deterministik kontroller etkilenmez.");
         }
+        KabulEdilenRiskler.Ayrim ayrim = riskler.ayir(defter.kontroller());
         return new KesifSonucu(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
-                hedef.apiAdresi(), notlar, defter.kontroller(), List.copyOf(defter.uyarilar.values()), senaryolar,
+                hedef.apiAdresi(), notlar, ayrim.kontroller(), List.copyOf(defter.uyarilar.values()), senaryolar,
                 katalog.uclar().stream()
                         .filter(u -> katalog.erisim().erisim(u.yol()) == ErisimKurallari.Erisim.HERKES)
-                        .map(u -> u.ad()).toList());
+                        .map(u -> u.ad()).toList(),
+                ayrim.kabulEdilen(), ayrim.kullanilmayan());
     }
 
     private static Kullanici hesap(OrtamKurucu kurucu, String etiket, Map<String, String> hesaplar) {

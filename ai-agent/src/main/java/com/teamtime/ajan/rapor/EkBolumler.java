@@ -49,9 +49,18 @@ public final class EkBolumler {
         List<Bolum> b = new ArrayList<>();
         StringBuilder not = new StringBuilder("Kosu: " + k.olusturma() + "\nHedef: " + k.hedef());
         k.notlar().forEach(n -> not.append('\n').append(n));
-        b.add(new Bolum("Kesif testleri", not.toString(), List.of("Kontrol", "Aciklama", "Gecen", "Kalan", "Sonuc"),
+        k.kullanilmayanIstisnalar().forEach(s -> not.append('\n').append(eskiIstisna(s)));
+        b.add(new Bolum("Kesif testleri", not.toString(),
+                List.of("Kontrol", "Aciklama", "Gecen", "Kalan", "Kabul edilen", "Sonuc"),
                 k.kontroller().stream().map(c -> List.of(String.valueOf(c.no()), c.ad(), String.valueOf(c.gecen()),
-                        String.valueOf(c.kalan().size()), c.kalan().isEmpty() ? "GECTI" : "KALDI")).toList()));
+                        String.valueOf(c.kalan().size()),
+                        String.valueOf(k.kabulEdilen().stream().filter(x -> x.kontrol() == c.no()).count()),
+                        c.kalan().isEmpty() ? "GECTI" : "KALDI")).toList()));
+        b.add(new Bolum("Kesif: kabul edilen riskler",
+                "ai-agent/kabul-edilen-riskler.txt ile bilincli kabul edildi; K6'ya girmez.",
+                List.of("Kontrol", "Uc nokta", "Gerekce", "Gercek yanit"),
+                k.kabulEdilen().stream().map(x -> List.of(String.valueOf(x.kontrol()), x.uc(), x.gerekce(),
+                        x.gercek())).toList()));
         b.add(bulgular("Kesif: kalan kontroller", "1-5 K6 kuralina girer; 6 uyari disinda raporlanir.",
                 k.kontroller().stream().flatMap(c -> c.kalan().stream().map(x ->
                         List.of(String.valueOf(c.no()), x.istek(), x.beklenen(), x.gercek()))).toList()));
@@ -66,6 +75,11 @@ public final class EkBolumler {
         b.add(Bolum.yazi("Kesif: kimlik dogrulamasi istemeyen uc noktalar (SecurityConfig)",
                 String.join("\n", k.acikUclar())));
         return b;
+    }
+
+    /** Rapor ve konsol icin ayni uyari metni. */
+    public static String eskiIstisna(String satir) {
+        return "UYARI: kabul edilen risk artik tetiklenmiyor, istisna dosyasindan silin: " + satir;
     }
 
     private static Bolum bulgular(String baslik, String metin, List<List<String>> satirlar) {

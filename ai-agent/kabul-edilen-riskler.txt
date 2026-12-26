@@ -1,0 +1,9 @@
+# Kesif testlerinde bilincli olarak kabul edilen riskler.
+# Bicim: <uc nokta> | <kontrol no> | <gerekce>
+# Listedeki bulgular K6'yi dusurmez; raporda "kabul edilen riskler" bolumunde gorunur.
+# Artik hic tetiklenmeyen satir raporda uyari verir; o satiri silin.
+POST /api/register | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
+POST /api/auth/register/request-code | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
+POST /api/auth/register/resend-code | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
+POST /api/auth/register/verify | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
+GET /api/users/username-availability | 5 | Kullanici adi uygunluk sorgusu: kullanici deneyimi icin bilincli kabul edilen risk

@@ -1,5 +1,7 @@
 package com.teamtime.ajan;
 
+import com.teamtime.ajan.gereksinim.EslesmeOnbellegi;
+import com.teamtime.ajan.llm.SayanTasima;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -37,7 +39,7 @@ public final class Ajan {
 
     private final AjanAyarlari ayar;
     private final Map<String, String> ortam;
-    private final HttpTasima tasima;
+    private final SayanTasima tasima;
     private final List<String> uyarilar = new ArrayList<>();
     private final FiltreKurallari filtre = new FiltreKurallari();
     private final JavaKaynakCozumleyici cozumleyici = new JavaKaynakCozumleyici();
@@ -47,7 +49,7 @@ public final class Ajan {
     public Ajan(AjanAyarlari ayar, Map<String, String> ortam, HttpTasima tasima) {
         this.ayar = ayar;
         this.ortam = ortam;
-        this.tasima = tasima;
+        this.tasima = new SayanTasima(tasima);
     }
 
     public static void main(String[] args) {
@@ -166,6 +168,16 @@ public final class Ajan {
         GereksinimEslestirici.Sonuc gereksinim = gereksinimler();
         KesifSonucu kesifSonucu = oncekiKesif();
 
+        if (kesifSonucu != null) {
+            kesifSonucu.kullanilmayanIstisnalar().forEach(s -> uyarilar.add(EkBolumler.eskiIstisna(s)));
+        }
+        // Bu kosudaki tum LLM cagrilari (yorum ve eslestirme) burada tamamlanmistir
+        List<String> llmNotlari = new ArrayList<>(llm.notlar());
+        llmNotlari.add(0, tasima.ozet());
+        uyarilar.add(tasima.ozet() + "; yorum modeli: "
+                + (llm.kullanilan().isEmpty() ? "yok" : String.join(", ", llm.kullanilan()))
+                + (gereksinim == null ? "" : "; gereksinim eslestirme: " + gereksinim.yontem()));
+
         KapiKurallari kapi = new KapiKurallari();
         List<Kural> kurallar = kapi.degerlendir(new KapiGirdisi(
                 toplam == null ? null : hic.stream().map(RaporVerisi.Satir::id).toList(),
@@ -181,7 +193,7 @@ public final class Ajan {
                 ayar.karsilastirma(), uyarilar, yuzdeler, hic, kismen, unitsiz,
                 degisen == null ? List.of() : degisen, uclar,
                 testDegisiklikleri == null ? List.of() : testDegisiklikleri, gerileyen, frontendBolumu(frontend),
-                new RaporVerisi.Llm(llm.kullanilan(), llm.notlar(), llm.gonderilmeyen(), llm.yorumlar()),
+                new RaporVerisi.Llm(llm.kullanilan(), llmNotlari, llm.gonderilmeyen(), llm.yorumlar()),
                 kurallar, izler, gereksinim, kesifSonucu);
         new RaporYazici().yaz(ayar.cikti(), veri);
         konsol(veri);
@@ -225,7 +237,8 @@ public final class Ajan {
         }
         LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
         GereksinimEslestirici.Sonuc sonuc = new GereksinimEslestirici()
-                .eslestir(GereksinimDosyasi.oku(dosya), TestListesi.topla(ayar.kok()), llm);
+                .eslestir(GereksinimDosyasi.oku(dosya), TestListesi.topla(ayar.kok()), llm,
+                        new EslesmeOnbellegi(ayar.kok().resolve(EslesmeOnbellegi.YOL)));
         llm.notlar().forEach(n -> uyarilar.add("Gereksinim eslestirme: " + n));
         return sonuc;
     }
@@ -246,8 +259,11 @@ public final class Ajan {
                 dolu("E2E_ADMIN_EMAIL", "e2e-admin@teamtime.local"), ortam.get("E2E_ADMIN_PASSWORD"));
         // Onceki kosunun sonucu, bu kosu yarida kalirsa gecerli sanilmasin
         Files.deleteIfExists(ayar.cikti().resolve("kesif.json"));
-        KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()),
-                new LlmZinciri(saglayicilar(UZUN_ISTEK))).calistir(ayar.kok());
+        LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
+        KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()), llm)
+                .calistir(ayar.kok());
+        sonuc.notlar().add(tasima.ozet() + "; yanit veren model: "
+                + (llm.kullanilan().isEmpty() ? "yok" : String.join(", ", llm.kullanilan())));
         Files.createDirectories(ayar.cikti());
         new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT)
                 .writeValue(ayar.cikti().resolve("kesif.json").toFile(), sonuc);
@@ -260,6 +276,9 @@ public final class Ajan {
             k.kalan().forEach(b -> System.out.println("  - " + b.istek() + " -> " + b.gercek()));
         });
         System.out.println("Uyarilar: " + sonuc.uyarilar().size());
+        System.out.println("Kabul edilen riskler: " + sonuc.kabulEdilen().size());
+        sonuc.kabulEdilen().forEach(r -> System.out.println("  - kontrol " + r.kontrol() + " " + r.uc()));
+        sonuc.kullanilmayanIstisnalar().forEach(s -> System.out.println(EkBolumler.eskiIstisna(s)));
         System.out.println("LLM senaryosu: " + sonuc.senaryolar().size() + ", beklentiyle uyusmayan: "
                 + sonuc.senaryolar().stream().filter(s -> !s.uyumlu()).count());
         KapiKurallari kapi = new KapiKurallari();
@@ -433,7 +452,8 @@ public final class Ajan {
         if (!anahtar.isBlank()) {
             String secilen = dolu("GEMINI_MODEL", "");
             for (String model : secilen.isEmpty()
-                    ? List.of(GeminiSaglayici.VARSAYILAN_MODEL, GeminiSaglayici.YEDEK_MODEL) : List.of(secilen)) {
+                    ? List.of(GeminiSaglayici.VARSAYILAN_MODEL, GeminiSaglayici.YEDEK_MODEL,
+                            GeminiSaglayici.HAFIF_MODEL) : List.of(secilen)) {
                 sonuc.add(new GeminiSaglayici(anahtar, model, tasima, this::bekle, zamanAsimi));
             }
         }
