@@ -3,6 +3,7 @@ package com.teamtime.controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.teamtime.config.AsgariYanitSuresi;
 import com.teamtime.dto.LoginRequest;
 import com.teamtime.dto.LoginResponse;
 import com.teamtime.dto.EmailChangeCodeRequest;
@@ -41,8 +42,11 @@ import java.util.List;
 public class UserController {
     private final UserService userService;
 
-    public UserController(UserService userService){
+    private final AsgariYanitSuresi asgariYanitSuresi;
+
+    public UserController(UserService userService, AsgariYanitSuresi asgariYanitSuresi){
         this.userService=userService;
+        this.asgariYanitSuresi=asgariYanitSuresi;
     }
 
 
@@ -69,7 +73,7 @@ public class UserController {
 
     @PostMapping("/auth/password/request-code")
     public ResponseEntity<String> requestPasswordResetCode(@Valid @RequestBody PasswordResetCodeRequest request) {
-        return ResponseEntity.ok(userService.requestPasswordResetCode(request));
+        return ResponseEntity.ok(asgariYanitSuresi.tamamla(() -> userService.requestPasswordResetCode(request)));
     }
 
     @PostMapping("/auth/password/verify-code")
@@ -84,7 +88,7 @@ public class UserController {
 
     @PostMapping("/auth/password/resend-code")
     public ResponseEntity<String> resendPasswordResetCode(@Valid @RequestBody PasswordResetCodeRequest request) {
-        return ResponseEntity.ok(userService.resendPasswordResetCode(request));
+        return ResponseEntity.ok(asgariYanitSuresi.tamamla(() -> userService.resendPasswordResetCode(request)));
     }
 
     @PostMapping("/login")

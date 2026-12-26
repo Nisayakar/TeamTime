@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -31,18 +32,21 @@ public class TeamInvitationService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final TeamRepository teamRepository;
+    private final InvitationRateLimiter rateLimiter;
 
     public TeamInvitationService(
             TeamInvitationRepository teamInvitationRepository,
             TeamMemberRepository teamMemberRepository,
             UserRepository userRepository,
             NotificationService notificationService,
-            TeamRepository teamRepository) {
+            TeamRepository teamRepository,
+            InvitationRateLimiter rateLimiter) {
         this.teamInvitationRepository = teamInvitationRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.teamRepository = teamRepository;
+        this.rateLimiter = rateLimiter;
     }
 
     @Transactional
@@ -55,6 +59,7 @@ public class TeamInvitationService {
                 .filter(id -> !id.equals(inviter.getId()))
                 .collect(Collectors.toSet());
 
+        List<User> invitees = new ArrayList<>();
         for (Long invitedUserId : uniqueMemberIds) {
             User invitedUser = userRepository.findById(invitedUserId).orElse(null);
             if (invitedUser == null) {
@@ -72,6 +77,13 @@ public class TeamInvitationService {
                 continue;
             }
 
+            invitees.add(invitedUser);
+        }
+
+        // Sınır yalnızca gerçekten gönderilecek davetleri sayar; aşılırsa hiçbiri kaydedilmez
+        rateLimiter.reserve(inviter.getId(), invitees.size());
+
+        for (User invitedUser : invitees) {
             TeamInvitation invitation = new TeamInvitation();
             invitation.setTeam(team);
             invitation.setInvitedBy(inviter);

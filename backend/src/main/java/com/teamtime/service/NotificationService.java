@@ -73,17 +73,6 @@ public class NotificationService {
     }
 
     @Transactional
-    public void notifyTeamMemberAdded(User recipient, Team team, String role) {
-        createNotification(
-                recipient,
-                "Takıma Eklendiniz",
-                "%s takımına %s rolüyle eklendiniz.".formatted(team.getName(), roleLabel(role)),
-                NotificationType.TEAM_MEMBER_ADDED,
-                team.getId(),
-                TEAM_ENTITY);
-    }
-
-    @Transactional
     public void notifyTeamMemberRemoved(User recipient, Team team) {
         createNotification(
                 recipient,

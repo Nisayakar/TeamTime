@@ -141,7 +141,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
             TooManyVerificationAttemptsException.class,
-            ResendCooldownException.class
+            ResendCooldownException.class,
+            InvitationLimitExceededException.class
     })
     public ResponseEntity<ApiErrorResponse> handleTooManyRequestsException(
             RuntimeException exception,

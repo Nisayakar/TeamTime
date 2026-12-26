@@ -1,8 +1,5 @@
 package com.teamtime.service;
 
-import com.teamtime.exception.EmailDeliveryException;
-import org.slf4j.LoggerFactory;
-import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,13 +62,16 @@ import java.util.Optional;
 @Service
 public class UserService {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(UserService.class);
-
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int MIN_SEARCH_LENGTH = 2;
     private static final int CODE_EXPIRATION_MINUTES = 10;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
     private static final int LOCK_MINUTES = 15;
+    /**
+     * Rastgele bir değerin BCrypt özeti (parola değildir). Kayıtsız e-postayla girişte de aynı maliyetli
+     * karşılaştırma yapılsın diye kullanılır; maliyeti PasswordEncoder ile aynı (10) kalmalıdır.
+     */
+    static final String DUMMY_PASSWORD_HASH = "$2a$10$xmB95oQoDXGo4yolBtAuKewJaEhuRuHsypCjGj3OEO/o3jMvinyr.";
 
     private final UserRepository userRepository;
     private final PendingRegistrationRepository pendingRegistrationRepository;
@@ -92,6 +92,7 @@ public class UserService {
     private final TaskAssignmentHistoryRepository taskAssignmentHistoryRepository;
     private final TeamInvitationRepository teamInvitationRepository;
     private final TaskAttachmentService taskAttachmentService;
+    private final MailOutboxService mailOutboxService;
 
     public UserService(
             UserRepository userRepository,
@@ -112,7 +113,8 @@ public class UserService {
             TaskCommentRepository taskCommentRepository,
             TaskAssignmentHistoryRepository taskAssignmentHistoryRepository,
             TeamInvitationRepository teamInvitationRepository,
-            TaskAttachmentService taskAttachmentService
+            TaskAttachmentService taskAttachmentService,
+            MailOutboxService mailOutboxService
     ) {
         this.userRepository = userRepository;
         this.pendingRegistrationRepository = pendingRegistrationRepository;
@@ -133,6 +135,7 @@ public class UserService {
         this.taskAssignmentHistoryRepository = taskAssignmentHistoryRepository;
         this.teamInvitationRepository = teamInvitationRepository;
         this.taskAttachmentService = taskAttachmentService;
+        this.mailOutboxService = mailOutboxService;
     }
 
     @Transactional
@@ -269,7 +272,7 @@ public class UserService {
 
     /**
      * Yanıt her durumda aynıdır: hesabın olup olmadığı bekleme süresi, kilit ya da posta hatası üzerinden
-     * anlaşılamaz. Kayıtsız e-posta için kayıt tutulmaz ve mail gönderilmez; kayıtlı hesapta bekleme süresi
+     * anlaşılamaz. Mail giden kutusuna yazılır. Kayıtsız e-posta için kayıt tutulmaz ve mail gönderilmez; kayıtlı hesapta bekleme süresi
      * ve kilit sessizce uygulanır.
      */
     private void sendPasswordResetCodeIfAllowed(String email) {
@@ -293,14 +296,8 @@ public class UserService {
         updatePasswordResetCode(resetRequest, code);
 
         passwordResetRequestRepository.save(resetRequest);
-        try {
-            emailVerificationMailService.sendPasswordResetCode(email, code);
-        } catch (EmailDeliveryException exception) {
-            LOGGER.error("Şifre sıfırlama e-postası gönderilemedi", exception);
-            // Kod ulaşmadı: kullanıcı bekleme süresine takılmadan yeniden deneyebilsin
-            resetRequest.setResendAvailableAt(Instant.now());
-            passwordResetRequestRepository.save(resetRequest);
-        }
+        // Mail istek sırasında gönderilmez: SMTP süresi kayıtlı hesabı ele verirdi
+        mailOutboxService.enqueuePasswordResetCode(email, code, resetRequest.getExpiresAt());
     }
 
     @Transactional(noRollbackFor = VerificationCodeException.class)
@@ -378,11 +375,10 @@ public class UserService {
 
         Optional<User> user = userRepository.findByEmailIgnoreCase(request.getEmail().trim());
 
-        if (user.isEmpty()) {
-            throw new InvalidCredentialsException("Email veya şifre hatalı");
-        }
-
-        if (!passwordEncoder.matches(request.getPassword(), user.get().getPassword())) {
+        // Kayıtsız e-postada da karşılaştırma yapılır: yanıt süresi hesabın varlığını belli etmesin
+        String passwordHash = user.map(User::getPassword).orElse(DUMMY_PASSWORD_HASH);
+        boolean passwordMatches = passwordEncoder.matches(request.getPassword(), passwordHash);
+        if (user.isEmpty() || !passwordMatches) {
             throw new InvalidCredentialsException("Email veya şifre hatalı");
         }
 
@@ -574,6 +570,7 @@ public class UserService {
 
         notificationRepository.deleteByRecipientId(userId);
         passwordResetRequestRepository.deleteByEmail(email);
+        mailOutboxService.discard(email);
         pendingRegistrationRepository.deleteByEmail(email);
         emailChangeRequestRepository.deleteByUserId(userId);
 
