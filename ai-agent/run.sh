@@ -32,9 +32,6 @@ NOTLAR=()
 
 backend_kapsami() {
   cd "$KOK/backend"
-  # Testler backend/.env'i de okur; oradaki mail hesabiyla GERCEK sunucuya gidilmesin (cok da yavaslatir).
-  # Ortam degiskenleri dosyayi ezer; 1 numarali port aninda reddedilir.
-  export SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=1 MAIL_USERNAME= MAIL_APP_PASSWORD=
   local rapor=org.jacoco:jacoco-maven-plugin:0.8.16:report   # pom'daki "includes" filtresi olmadan tam rapor
   local ortak=(-B -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true)
   # clean: silinen bir testin eski .class dosyasi ya da eski jacoco.exec kalmasin
