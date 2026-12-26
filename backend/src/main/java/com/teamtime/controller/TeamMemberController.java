@@ -1,6 +1,5 @@
 package com.teamtime.controller;
 
-import com.teamtime.dto.AddTeamMemberRequest;
 import com.teamtime.dto.TeamMemberResponse;
 import com.teamtime.service.TeamMemberService;
 import org.springframework.http.ResponseEntity;
@@ -9,15 +8,11 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-
-import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api")
@@ -28,15 +23,6 @@ public class TeamMemberController {
 
     public TeamMemberController(TeamMemberService teamMemberService) {
         this.teamMemberService = teamMemberService;
-    }
-
-    @PostMapping("/teams/{teamId}/members")
-    public ResponseEntity<TeamMemberResponse> addMember(@PathVariable Long teamId,
-            @Valid @RequestBody AddTeamMemberRequest request,
-            Authentication authentication) {
-        Long userId = (Long) authentication.getPrincipal();
-        TeamMemberResponse teamMember = teamMemberService.addMember(teamId, request, userId);
-        return ResponseEntity.ok(teamMember);
     }
 
     @DeleteMapping("/teams/{teamId}/members/{userId}")

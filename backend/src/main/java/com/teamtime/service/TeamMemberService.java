@@ -1,90 +1,30 @@
 package com.teamtime.service;
 
-import com.teamtime.dto.AddTeamMemberRequest;
 import com.teamtime.dto.TeamMemberResponse;
 import com.teamtime.entity.Team;
-import com.teamtime.entity.TeamInvitationStatus;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
 import com.teamtime.entity.User;
 import com.teamtime.exception.ConflictException;
 import com.teamtime.exception.ResourceNotFoundException;
-import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
-import com.teamtime.repository.TeamRepository;
-import com.teamtime.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
 public class TeamMemberService {
 
     private final TeamMemberRepository teamMemberRepository;
-    private final TeamRepository teamRepository;
-    private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final TaskService taskService;
-    private final TeamInvitationRepository teamInvitationRepository;
 
-    public TeamMemberService(TeamMemberRepository teamMemberRepository, TeamRepository teamRepository,
-            UserRepository userRepository, NotificationService notificationService, TaskService taskService,
-            TeamInvitationRepository teamInvitationRepository) {
+    public TeamMemberService(TeamMemberRepository teamMemberRepository, NotificationService notificationService,
+            TaskService taskService) {
         this.teamMemberRepository = teamMemberRepository;
-        this.teamRepository = teamRepository;
-        this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.taskService = taskService;
-        this.teamInvitationRepository = teamInvitationRepository;
-    }
-
-    @Transactional
-    public TeamMemberResponse addMember(Long teamId, AddTeamMemberRequest request, Long currentUserId) {
-        Team team = teamRepository.findById(teamId)
-                .orElseThrow(() -> new ResourceNotFoundException("Takım bulunamadı."));
-        TeamMember currentMembership = requireMembership(teamId, currentUserId);
-        TeamRole currentRole = TeamRole.from(currentMembership.getRole());
-
-        if (currentRole != TeamRole.OWNER && currentRole != TeamRole.ADMIN) {
-            throw new org.springframework.security.access.AccessDeniedException("Takıma üye ekleme yetkiniz yok");
-        }
-
-        User user = userRepository.findById(request.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("Kullanıcı bulunamadı."));
-
-        if (teamMemberRepository.findByTeamIdAndUserId(teamId, request.getUserId()).isPresent()) {
-            throw new ConflictException("Bu kullanıcı zaten takımda.");
-        }
-
-        TeamRole requestedRole = normalizeRequestedRole(request.getRole());
-
-        if (requestedRole == TeamRole.OWNER) {
-            throw new ConflictException("Sahip rolü üye ekleme isteği ile atanamaz.");
-        }
-
-        if (requestedRole == TeamRole.ADMIN && currentRole != TeamRole.OWNER) {
-            throw new org.springframework.security.access.AccessDeniedException("Yönetici rolü yalnızca takım sahibi tarafından atanabilir");
-        }
-
-        TeamMember teamMember = new TeamMember();
-        teamMember.setTeam(team);
-        teamMember.setUser(user);
-        teamMember.setRole(requestedRole.name());
-        teamMember.setJoinedDate(LocalDateTime.now());
-
-        TeamMember savedTeamMember = teamMemberRepository.save(teamMember);
-
-        long deletedInvitations = teamInvitationRepository.deleteByTeamIdAndInvitedUserIdAndStatus(
-                teamId, user.getId(), TeamInvitationStatus.PENDING);
-        if (deletedInvitations > 0) {
-            notificationService.cleanupPendingInvitationNotification(user.getId(), teamId);
-        }
-
-        notificationService.notifyTeamMemberAdded(user, team, requestedRole.name());
-
-        return convertToResponse(savedTeamMember, false);
     }
 
     @Transactional
@@ -188,14 +128,6 @@ public class TeamMemberService {
     private TeamMember requireMembership(Long teamId, Long userId) {
         return teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Bu takım için yetkiniz yok"));
-    }
-
-    private TeamRole normalizeRequestedRole(String role) {
-        try {
-            return TeamRole.from(role);
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Geçersiz takım rolü");
-        }
     }
 
     private TeamMemberResponse convertToResponse(TeamMember teamMember) {
