@@ -198,6 +198,21 @@ class TaskAttachmentServiceTests {
     }
 
     @Test
+    @DisplayName("uploadAttachment: 255 karakterden uzun dosya adı reddedilir ve kayıt yapılmaz")
+    void uzunDosyaAdiReddedilir() {
+        // Hazırla
+        kisiselGorevHazirla();
+        String ad = "a".repeat(252) + ".png";
+
+        // Çalıştır
+        assertThrows(IllegalArgumentException.class,
+                () -> ekServisi.uploadAttachment(GOREV_ID, dosya(ad, baytlar(PNG)), KULLANICI_ID));
+
+        // Kontrol et
+        verify(ekDeposu, never()).save(any());
+    }
+
+    @Test
     @DisplayName("uploadAttachment: boş dosya reddedilir")
     void bosDosyaReddedilir() {
         // Hazırla

@@ -558,7 +558,8 @@ class NotificationServiceTests {
     @CsvSource({
             "-1,10,Page must be zero or greater.",
             "0,0,Size must be between 1 and 50.",
-            "0,51,Size must be between 1 and 50."
+            "0,51,Size must be between 1 and 50.",
+            "2147483647,20,Page is too large."
     })
     @DisplayName("getCurrentUserNotifications: geçersiz sayfa isteği reddedilir")
     void gecersizSayfaIstegiReddedilir(int sayfa, int boyut, String hataMesaji) {

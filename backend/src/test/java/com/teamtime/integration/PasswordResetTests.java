@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -26,7 +28,6 @@ import com.teamtime.dto.ResetPasswordRequest;
 import com.teamtime.dto.VerifyPasswordResetCodeRequest;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.User;
-import com.teamtime.exception.ResendCooldownException;
 import com.teamtime.exception.TooManyVerificationAttemptsException;
 import com.teamtime.exception.VerificationCodeException;
 import com.teamtime.repository.PasswordResetRequestRepository;
@@ -151,8 +152,17 @@ class PasswordResetTests {
     void resendCooldownIsEnforced() {
         userService.requestPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
 
-        assertThatThrownBy(() -> userService.resendPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com")))
-                .isInstanceOf(ResendCooldownException.class);
+        String first = passwordResetRequestRepository.findByEmail("ayse@example.com").orElseThrow()
+                .getVerificationCodeHash();
+        when(verificationCodeGenerator.generateSixDigitCode()).thenReturn("654321");
+
+        String response = userService.resendPasswordResetCode(new PasswordResetCodeRequest("ayse@example.com"));
+
+        // Kayıtsız e-postayla ayırt edilmesin diye 429 yerine nötr yanıt döner; yeni kod ve mail üretilmez
+        assertThat(response).contains("Eğer bu e-posta adresiyle kayıtlı bir hesap varsa");
+        assertThat(passwordResetRequestRepository.findByEmail("ayse@example.com").orElseThrow()
+                .getVerificationCodeHash()).isEqualTo(first);
+        verify(javaMailSender, times(1)).send(any(SimpleMailMessage.class));
     }
 
     @Test

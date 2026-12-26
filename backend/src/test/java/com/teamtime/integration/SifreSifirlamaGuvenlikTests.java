@@ -104,7 +104,7 @@ class SifreSifirlamaGuvenlikTests {
     }
 
     @Test
-    @DisplayName("b) Şifre sıfırlama kodu art arda istenirse ikinci istek reddedilir")
+    @DisplayName("b) Şifre sıfırlama kodu art arda istenirse ikinci istekte yeni kod gönderilmez")
     void sifirlamaKoduBeklemeSuresiUygulanir() throws Exception {
         // Hazırla
         kodlariHazirla();
@@ -116,7 +116,8 @@ class SifreSifirlamaGuvenlikTests {
 
         // Kontrol et
         assertAll(
-                () -> assertEquals(429, durum, "İkinci istek bekleme süresi hatası vermeli"),
+                // 429 dönmek kayıtsız e-postadan ayırt ettirirdi; koruma "mail gönderilmez" ile sağlanır
+                () -> assertEquals(200, durum, "Yanıt kayıtsız e-postayla aynı olmalı"),
                 () -> verify(postaGonderici, times(1)).send(any(SimpleMailMessage.class)));
     }
 
