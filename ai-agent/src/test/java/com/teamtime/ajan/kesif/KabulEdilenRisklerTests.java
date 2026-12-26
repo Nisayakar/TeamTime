@@ -23,12 +23,24 @@ class KabulEdilenRisklerTests {
         // Ayni uc noktanin baska kontroldeki bulgusu istisnaya girmez
         var baska = new KesifSonucu.Kontrol(3, "ad", 0, List.of(bulgu("GET /a")));
 
-        var ayrim = KabulEdilenRiskler.oku(kok).ayir(List.of(baska, kontrol));
+        var ayrim = KabulEdilenRiskler.oku(kok).ayir(List.of(baska, kontrol), List.of());
 
         assertEquals(List.of(bulgu("GET /a")), ayrim.kontroller().get(0).kalan());
         assertEquals(List.of(bulgu("GET /b")), ayrim.kontroller().get(1).kalan());
         assertEquals(List.of(new KesifSonucu.KabulEdilen(5, "GET /a", "bilincli", "200")), ayrim.kabulEdilen());
         assertEquals(List.of("GET /eski | 5"), ayrim.kullanilmayan());
+    }
+
+    @Test
+    void kontrolAltiYalnizcaUyariyiKabulEderHassasAlanIhlaliniEtmez() throws IOException {
+        yaz("GET /a | 6 | ayni takim");
+        var hassas = new KesifSonucu.Kontrol(6, "ad", 0, List.of(bulgu("GET /a")));
+
+        var ayrim = KabulEdilenRiskler.oku(kok).ayir(List.of(hassas), List.of(bulgu("GET /a"), bulgu("GET /b")));
+
+        assertEquals(List.of(bulgu("GET /a")), ayrim.kontroller().get(0).kalan());
+        assertEquals(List.of(bulgu("GET /b")), ayrim.uyarilar());
+        assertEquals(List.of(new KesifSonucu.KabulEdilen(6, "GET /a", "ayni takim", "200")), ayrim.kabulEdilen());
     }
 
     @Test

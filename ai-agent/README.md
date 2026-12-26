@@ -71,7 +71,7 @@ edilemez, 6 hassas alan yok (uyari). 1-5 ihlali K6'dir; LLM senaryolari yalnizca
 Cikti: `rapor/kesif.md`, `kesif.json`; sonraki kapsam raporu da bu sonucu icerir.
 
 Bilincli kabul edilen bulgular `kabul-edilen-riskler.txt` dosyasina `uc nokta | kontrol no | gerekce` olarak
-yazilir: K6'yi dusurmez, raporda ayri "kabul edilen riskler" bolumunde gorunur, artik tetiklenmeyen satir
+yazilir (kontrol 6 satiri yalnizca e-posta uyarisini kabul eder, hassas alan ihlalini degil): K6'yi dusurmez, raporda ayri "kabul edilen riskler" bolumunde gorunur, artik tetiklenmeyen satir
 uyari verir.
 
 ## Hata analizi

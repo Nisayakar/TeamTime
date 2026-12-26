@@ -7,3 +7,4 @@ POST /api/auth/register/request-code | 5 | "Bu e-posta zaten kayitli" yaniti: ku
 POST /api/auth/register/resend-code | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
 POST /api/auth/register/verify | 5 | "Bu e-posta zaten kayitli" yaniti: kullanici deneyimi icin bilincli kabul edilen risk
 GET /api/users/username-availability | 5 | Kullanici adi uygunluk sorgusu: kullanici deneyimi icin bilincli kabul edilen risk
+GET /api/teams/{id}/members | 6 | Uyeler ayni takimdadir; e-posta yalnizca takim uyelerine gosterilir

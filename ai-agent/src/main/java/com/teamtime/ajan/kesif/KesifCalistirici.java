@@ -88,9 +88,10 @@ public final class KesifCalistirici {
         if (llm.kullanilan().isEmpty()) {
             notlar.add("LLM senaryolari calistirilmadi (LLM yok); deterministik kontroller etkilenmez.");
         }
-        KabulEdilenRiskler.Ayrim ayrim = riskler.ayir(defter.kontroller());
+        KabulEdilenRiskler.Ayrim ayrim = riskler.ayir(defter.kontroller(),
+                List.copyOf(defter.uyarilar.values()));
         return new KesifSonucu(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
-                hedef.apiAdresi(), notlar, ayrim.kontroller(), List.copyOf(defter.uyarilar.values()), senaryolar,
+                hedef.apiAdresi(), notlar, ayrim.kontroller(), ayrim.uyarilar(), senaryolar,
                 katalog.uclar().stream()
                         .filter(u -> katalog.erisim().erisim(u.yol()) == ErisimKurallari.Erisim.HERKES)
                         .map(u -> u.ad()).toList(),

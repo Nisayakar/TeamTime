@@ -75,10 +75,20 @@ class LlmTests {
 
     @Test
     void geciciHatadaYenidenDener() {
-        var sonuc = yorumla(sahte(kuyruk(new HttpTasima.Yanit(429, ""), new HttpTasima.Yanit(503, ""),
+        var sonuc = yorumla(sahte(kuyruk(new HttpTasima.Yanit(500, ""), new HttpTasima.Yanit(503, ""),
                 new HttpTasima.Yanit(200, gemini(YORUM))), kuyruk()), 1);
         assertEquals(1, sonuc.yorumlar().size());
         assertEquals(2, beklemeler.size());
+    }
+
+    @Test
+    void kotaHatasindaYenidenDenemedenSonrakiSaglayiciyaGecilir() {
+        // Gemini kuyrugundaki ikinci yanit kullanilmamali
+        var sonuc = yorumla(sahte(kuyruk(new HttpTasima.Yanit(429, ""), new HttpTasima.Yanit(200, gemini(YORUM))),
+                kuyruk(new HttpTasima.Yanit(200, ollama(YORUM)))), 1);
+        assertEquals(List.of("Ollama (m)"), sonuc.kullanilan());
+        assertTrue(sonuc.notlar().get(0).contains("HTTP 429"));
+        assertEquals(0, beklemeler.size());
     }
 
     @Test

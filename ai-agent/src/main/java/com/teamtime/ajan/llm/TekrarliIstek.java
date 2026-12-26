@@ -6,7 +6,10 @@ import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.function.Consumer;
 
-/** Gecici hatalarda (429, 5xx, ag hatasi) artan beklemeyle yeniden dener. */
+/**
+ * Gecici hatalarda (5xx, ag hatasi) artan beklemeyle yeniden dener. 429 (kota) yeniden denenmez: her deneme
+ * kotadan duser, sonraki modele gecmek daha hizlidir.
+ */
 final class TekrarliIstek {
 
     static final int DENEME = 3;
@@ -24,7 +27,7 @@ final class TekrarliIstek {
                     return yanit;
                 }
                 sonHata = "HTTP " + yanit.durum();
-                if (yanit.durum() != 429 && yanit.durum() < 500) {
+                if (yanit.durum() < 500) {
                     break;
                 }
             } catch (HttpTimeoutException e) {

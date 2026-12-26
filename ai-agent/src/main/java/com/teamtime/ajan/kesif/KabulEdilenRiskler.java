@@ -9,7 +9,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** ai-agent/kabul-edilen-riskler.txt: bilincli kabul edilen kesif bulgulari (K6 disi, raporda gorunur). */
+/**
+ * ai-agent/kabul-edilen-riskler.txt: bilincli kabul edilen kesif bulgulari (K6 disi, raporda gorunur).
+ * Kontrol 6 satiri yalnizca "baska kullanicinin e-postasi" uyarisini kabul eder; hassas alan (parola, hash,
+ * token) ihlali istisnaya alinamaz.
+ */
 final class KabulEdilenRiskler {
 
     static final String YOL = "ai-agent/kabul-edilen-riskler.txt";
@@ -17,9 +21,11 @@ final class KabulEdilenRiskler {
     private record Satir(String uc, int kontrol, String gerekce) {
     }
 
+    private static final int UYARI_KONTROLU = 6;
+
     /** @param kullanilmayan hicbir bulguyla eslesmeyen satirlar */
-    record Ayrim(List<KesifSonucu.Kontrol> kontroller, List<KesifSonucu.KabulEdilen> kabulEdilen,
-                 List<String> kullanilmayan) {
+    record Ayrim(List<KesifSonucu.Kontrol> kontroller, List<KesifSonucu.Bulgu> uyarilar,
+                 List<KesifSonucu.KabulEdilen> kabulEdilen, List<String> kullanilmayan) {
     }
 
     private final List<Satir> satirlar;
@@ -41,32 +47,41 @@ final class KabulEdilenRiskler {
                 continue;
             }
             String[] p = satir.split("\\|", 3);
-            if (p.length != 3 || !p[1].strip().matches("[1-5]") || p[0].isBlank() || p[2].isBlank()) {
-                throw new IOException(YOL + " bozuk satir (beklenen: uc nokta | 1-5 | gerekce): " + satir);
+            if (p.length != 3 || !p[1].strip().matches("[1-6]") || p[0].isBlank() || p[2].isBlank()) {
+                throw new IOException(YOL + " bozuk satir (beklenen: uc nokta | 1-6 | gerekce): " + satir);
             }
             s.add(new Satir(p[0].strip(), Integer.parseInt(p[1].strip()), p[2].strip()));
         }
         return new KabulEdilenRiskler(s);
     }
 
-    Ayrim ayir(List<KesifSonucu.Kontrol> kontroller) {
+    Ayrim ayir(List<KesifSonucu.Kontrol> kontroller, List<KesifSonucu.Bulgu> uyarilar) {
         List<KesifSonucu.KabulEdilen> kabul = new ArrayList<>();
         Set<Satir> kullanilan = new HashSet<>();
-        List<KesifSonucu.Kontrol> kalanKontroller = kontroller.stream().map(k -> {
-            List<KesifSonucu.Bulgu> kalan = new ArrayList<>();
-            for (KesifSonucu.Bulgu b : k.kalan()) {
-                Satir eslesen = satirlar.stream()
-                        .filter(s -> s.kontrol() == k.no() && s.uc().equals(b.uc())).findFirst().orElse(null);
-                if (eslesen == null) {
-                    kalan.add(b);
-                } else {
-                    kullanilan.add(eslesen);
-                    kabul.add(new KesifSonucu.KabulEdilen(k.no(), b.uc(), eslesen.gerekce(), b.gercek()));
-                }
+        List<KesifSonucu.Kontrol> kalanKontroller = kontroller.stream()
+                .map(k -> new KesifSonucu.Kontrol(k.no(), k.ad(), k.gecen(), k.no() == UYARI_KONTROLU
+                        ? k.kalan() : suz(k.no(), k.kalan(), kabul, kullanilan)))
+                .toList();
+        List<KesifSonucu.Bulgu> kalanUyarilar = suz(UYARI_KONTROLU, uyarilar, kabul, kullanilan);
+        return new Ayrim(kalanKontroller, kalanUyarilar, kabul,
+                satirlar.stream().filter(s -> !kullanilan.contains(s))
+                        .map(s -> s.uc() + " | " + s.kontrol()).toList());
+    }
+
+    /** Istisnayla eslesen bulgulari "kabul"e tasir, digerlerini dondurur. */
+    private List<KesifSonucu.Bulgu> suz(int kontrol, List<KesifSonucu.Bulgu> bulgular,
+                                        List<KesifSonucu.KabulEdilen> kabul, Set<Satir> kullanilan) {
+        List<KesifSonucu.Bulgu> kalan = new ArrayList<>();
+        for (KesifSonucu.Bulgu b : bulgular) {
+            Satir eslesen = satirlar.stream()
+                    .filter(s -> s.kontrol() == kontrol && s.uc().equals(b.uc())).findFirst().orElse(null);
+            if (eslesen == null) {
+                kalan.add(b);
+            } else {
+                kullanilan.add(eslesen);
+                kabul.add(new KesifSonucu.KabulEdilen(kontrol, b.uc(), eslesen.gerekce(), b.gercek()));
             }
-            return new KesifSonucu.Kontrol(k.no(), k.ad(), k.gecen(), kalan);
-        }).toList();
-        return new Ayrim(kalanKontroller, kabul, satirlar.stream().filter(s -> !kullanilan.contains(s))
-                .map(s -> s.uc() + " | " + s.kontrol()).toList());
+        }
+        return kalan;
     }
 }
