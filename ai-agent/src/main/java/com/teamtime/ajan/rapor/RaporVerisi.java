@@ -1,0 +1,39 @@
+package com.teamtime.ajan.rapor;
+
+import com.teamtime.ajan.TestEnvanteri;
+import com.teamtime.ajan.karar.Kural;
+import com.teamtime.ajan.llm.Yorum;
+
+import java.util.List;
+import java.util.Map;
+
+/** Uc rapor biciminin (md, html, json) ortak verisi. */
+public record RaporVerisi(String olusturma, String karsilastirma, List<String> uyarilar,
+                          Map<String, Map<String, Double>> yuzdeler,
+                          List<Satir> hicKapsanmayan, List<Satir> kismen, List<Satir> unitTestiOlmayan,
+                          List<Degisen> degisenTestEdilmemis, List<Uc> endpointler,
+                          List<TestEnvanteri.Degisiklik> testDegisiklikleri, List<String> gerileyenler,
+                          FrontendBolumu frontend, Llm llm, List<Kural> kurallar, Map<String, Iz> metotlar) {
+
+    public record Satir(String id, String yer, String durum, String unitDurumu, double komutYuzdesi) {
+    }
+
+    public record Degisen(String id, String yer, String tur, String aciklama) {
+    }
+
+    public record Uc(String http, String yol, String metot, String durum, String unitDurumu) {
+    }
+
+    public record FrontendBolumu(boolean var, String aciklama, List<FrontendDosya> dosyalar) {
+    }
+
+    public record FrontendDosya(String yol, double satirYuzdesi, List<String> fonksiyonlar) {
+    }
+
+    public record Llm(List<String> kullanilan, List<String> notlar, int gonderilmeyen, Map<String, Yorum> yorumlar) {
+    }
+
+    /** Sonraki kosunun karsilastiracagi metot izi. */
+    public record Iz(double komutYuzdesi, Double unitYuzdesi) {
+    }
+}

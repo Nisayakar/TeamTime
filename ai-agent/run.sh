@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# TeamTime AI test ajani: kapsami uretir, ajani calistirir.
+#   ./run.sh [ajan secenekleri]        unit + integration + frontend kapsami, sonra ajan
+#   ./run.sh unit [secenekler]         integration testleri atlanir (veritabani gerekmez)
+#   ./run.sh ajan [secenekler]         yalnizca ajan (mevcut raporlarla)
+# Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
+# Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
+# teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
+set -euo pipefail
+AJAN_KLASORU="$(cd "$(dirname "$0")" && pwd)"
+KOK="$(dirname "$AJAN_KLASORU")"
+LOG="$AJAN_KLASORU/target/log"
+mkdir -p "$LOG"
+
+MOD=tam
+case "${1:-}" in unit|ajan|tam) MOD="$1"; shift ;; esac
+
+# Kok .env'den tek bir degeri okur; dosya "source" edilmez, deger ekrana yazilmaz.
+env_oku() { [ -f "$KOK/.env" ] && grep -E "^$1=" "$KOK/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true; }
+
+calistir() { # ad, komut...
+  local ad="$1"; shift
+  echo "> $ad"
+  if ! "$@" > "$LOG/$ad.log" 2>&1; then
+    echo "HATA: $ad basarisiz. Son satirlar ($LOG/$ad.log):"
+    tail -n 30 "$LOG/$ad.log"
+    return 1
+  fi
+}
+
+NOTLAR=()
+
+backend_kapsami() {
+  cd "$KOK/backend"
+  # Testler backend/.env'i de okur; oradaki mail hesabiyla GERCEK sunucuya gidilmesin (cok da yavaslatir).
+  # Ortam degiskenleri dosyayi ezer; 1 numarali port aninda reddedilir.
+  export SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=1 MAIL_USERNAME= MAIL_APP_PASSWORD=
+  local rapor=org.jacoco:jacoco-maven-plugin:0.8.16:report   # pom'daki "includes" filtresi olmadan tam rapor
+  local ortak=(-B -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true)
+  # clean: silinen bir testin eski .class dosyasi ya da eski jacoco.exec kalmasin
+  calistir backend-unit mvn "${ortak[@]}" clean test "-Dtest=com/teamtime/unit/**"
+  calistir backend-unit-rapor mvn -B "$rapor"
+  mkdir -p target/site/jacoco-unit
+  cp target/site/jacoco/jacoco.xml target/site/jacoco-unit/jacoco.xml
+
+  if [ "$MOD" = unit ]; then
+    NOTLAR+=(--yalniz-unit)
+    return
+  fi
+  local url="${DB_URL:-}" kullanici="${DB_USERNAME:-$(env_oku DB_USERNAME)}" sifre="${DB_PASSWORD:-$(env_oku DB_PASSWORD)}"
+  if [ -z "$url" ]; then
+    local vt=teamtime_agent_test
+    if (cd "$KOK" && docker compose exec -T db sh -c \
+          "psql -U \"\$POSTGRES_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='$vt'\" | grep -q 1 \
+           || createdb -U \"\$POSTGRES_USER\" $vt") > "$LOG/db.log" 2>&1; then
+      url="jdbc:postgresql://127.0.0.1:5433/$vt"   # "localhost" once ::1 dener, her baglanti gecikir
+    else
+      echo "UYARI: veritabani hazirlanamadi (docker compose up -d db); integration testleri atlandi."
+      NOTLAR+=(--not "Integration testleri calistirilamadi (veritabani yok); toplam kapsam eksik.")
+      return
+    fi
+  fi
+  # jacoco.exec'e eklenir: ikinci rapor = unit + integration
+  DB_URL="$url" DB_USERNAME="$kullanici" DB_PASSWORD="$sifre" \
+    calistir backend-integration mvn "${ortak[@]}" test "-Dtest=com/teamtime/integration/**"
+  calistir backend-toplam-rapor mvn -B "$rapor"
+}
+
+frontend_kapsami() {
+  cd "$KOK/frontend"
+  rm -rf coverage
+  [ -d node_modules/@vitest/coverage-v8 ] || calistir frontend-npm-ci npm ci
+  if ! VITE_API_BASE_URL="${VITE_API_BASE_URL:-http://localhost:8085/api}" \
+      calistir frontend-test npx vitest run --coverage.enabled --coverage.provider=v8 \
+        --coverage.reporter=json --coverage.reporter=lcov --coverage.reportOnFailure=true \
+        "--coverage.include=src/**/*.{ts,tsx}" "--coverage.exclude=src/**/*.{test,spec}.{ts,tsx}" \
+        "--coverage.exclude=src/test/**" "--coverage.exclude=src/**/*.d.ts"; then
+    NOTLAR+=(--not "Frontend testlerinde hata var (ai-agent/target/log/frontend-test.log).")
+  fi
+}
+
+if [ "$MOD" != ajan ]; then
+  backend_kapsami
+  frontend_kapsami
+fi
+
+cd "$AJAN_KLASORU"
+calistir ajan-derleme mvn -B -q -DskipTests package
+
+# LLM ayarlari ortamda yoksa kok .env'den alinir; yalnizca ajan surecine verilir
+for ad in GEMINI_API_KEY GEMINI_MODEL OLLAMA_URL OLLAMA_MODEL; do
+  if [ -z "${!ad:-}" ]; then
+    deger="$(env_oku "$ad")"
+    [ -z "$deger" ] || export "$ad=$deger"
+  fi
+done
+
+cd "$KOK"
+exec java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar ${NOTLAR[@]+"${NOTLAR[@]}"} "$@"
