@@ -32,7 +32,6 @@ type UserSearchResult = {
     name: string;
     surname: string;
     username: string;
-    email?: string;
     profileImageUrl?: string;
 }
 
@@ -545,7 +544,7 @@ function TeamDetails() {
                                     </svg>
                                     <input
                                         aria-label="Kullanıcı Ara"
-                                        placeholder="Kullanıcı adı veya e-posta ile ara..."
+                                        placeholder="Ad, kullanıcı adı veya tam e-posta ile ara..."
                                         type="text"
                                         value={userSearch}
                                         onChange={event => handleUserSearchChange(event.target.value)}
@@ -567,7 +566,7 @@ function TeamDetails() {
                                                     >
                                                         <div className="option-name">{getFullName(user)}</div>
                                                         <div className="option-sub">
-                                                            @{user.username} {user.email && `· ${user.email}`}
+                                                            @{user.username}
                                                         </div>
                                                     </button>
                                                 ))
@@ -581,7 +580,7 @@ function TeamDetails() {
                                         <div className="selected-user-box">
                                             <div className="box-name">{getFullName(selectedUser)}</div>
                                             <div className="box-sub">
-                                                @{selectedUser.username} {selectedUser.email && `· ${selectedUser.email}`}
+                                                @{selectedUser.username}
                                             </div>
                                         </div>
                                     )

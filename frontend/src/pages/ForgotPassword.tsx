@@ -265,7 +265,7 @@ function ForgotPassword() {
         }
 
         if (messageText.includes("geçersiz") || messageText.includes("hatalı")) {
-            return "Doğrulama kodu hatalı.";
+            return "Doğrulama kodu hatalı. Birkaç hatalı denemeden sonra yeni kod istemeniz gerekir.";
         }
 
         if (messageText.includes("uyuşmuyor")) {

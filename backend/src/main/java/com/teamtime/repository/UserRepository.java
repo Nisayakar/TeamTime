@@ -19,8 +19,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
         Optional<User> findByEmailIgnoreCase(String email);
         boolean existsByEmailIgnoreCase(String email);
         boolean existsByUsernameIgnoreCase(String username);
-        @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.name) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(u.surname) LIKE LOWER(CONCAT('%', :searchTerm, '%'))")
-        List<User> searchUsers(@org.springframework.data.repository.query.Param("searchTerm") String searchTerm, org.springframework.data.domain.Pageable pageable);
+        /** Ad, soyad ve kullanıcı adında parça arama; e-posta yalnızca tam adresle eşleşir. */
+        @org.springframework.data.jpa.repository.Query("""
+                SELECT u FROM User u
+                WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '\\'
+                   OR LOWER(u.name) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '\\'
+                   OR LOWER(u.surname) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '\\'
+                   OR LOWER(u.email) = :email
+                """)
+        List<User> searchUsers(@org.springframework.data.repository.query.Param("pattern") String pattern,
+                @org.springframework.data.repository.query.Param("email") String email,
+                org.springframework.data.domain.Pageable pageable);
 
         long countByBlockedTrue();
 

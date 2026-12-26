@@ -30,7 +30,6 @@ type UserSearchResult = {
     name: string;
     surname: string;
     username: string;
-    email?: string;
     profileImageUrl?: string;
 }
 
@@ -52,7 +51,7 @@ function Teams() {
 
     function getFullName(user: UserSearchResult): string {
         if (!user.name && !user.surname) {
-            return user.username || user.email || "";
+            return user.username || "";
         }
 
         return `${user.name ?? ""} ${user.surname ?? ""}`.trim();
@@ -369,7 +368,7 @@ function Teams() {
                                 value={userSearch}
                                 onChange={event => setUserSearch(event.target.value)}
                                 autoComplete="off"
-                                placeholder="Kullanıcı adı veya e-posta ile ara..."
+                                placeholder="Ad, kullanıcı adı veya tam e-posta ile ara..."
                             />
                             {userResults.length > 0 && (
                                 <div className="autocomplete-list">
@@ -383,7 +382,7 @@ function Teams() {
                                         >
                                             <div style={{ fontWeight: 500 }}>{getFullName(user)}</div>
                                             <div style={{ fontSize: "0.85em", color: "var(--text-muted, #888)" }}>
-                                                @{user.username} {user.email && `· ${user.email}`}
+                                                @{user.username}
                                             </div>
                                         </button>
                                     ))}

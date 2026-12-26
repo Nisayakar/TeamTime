@@ -68,6 +68,7 @@ public class UserService {
     private static final Logger LOGGER = LoggerFactory.getLogger(UserService.class);
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final int MIN_SEARCH_LENGTH = 2;
     private static final int CODE_EXPIRATION_MINUTES = 10;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
     private static final int LOCK_MINUTES = 15;
@@ -305,24 +306,10 @@ public class UserService {
     @Transactional(noRollbackFor = VerificationCodeException.class)
     public String verifyPasswordResetCode(VerifyPasswordResetCodeRequest request) {
         String email = normalizeEmail(request.getEmail());
-        PasswordResetRequest resetRequest = findPasswordResetRequest(email);
-        Instant now = Instant.now();
+        PasswordResetRequest resetRequest = requireResetCode(email, request.getCode());
 
-        if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
-            throw new TooManyVerificationAttemptsException("Çok fazla hatalı doğrulama denemesi yapıldı");
-        }
-
-        if (resetRequest.getExpiresAt().isBefore(now)) {
+        if (resetRequest.getExpiresAt().isBefore(Instant.now())) {
             throw new VerificationCodeException("Doğrulama kodunun süresi doldu");
-        }
-
-        if (!verificationCodeHashService.matches(email, request.getCode(), resetRequest.getVerificationCodeHash())) {
-            resetRequest.setFailedAttempts(resetRequest.getFailedAttempts() + 1);
-            if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
-                resetRequest.setLockedUntil(lockDeadline());
-            }
-            passwordResetRequestRepository.save(resetRequest);
-            throw new VerificationCodeException("Doğrulama kodu geçersiz");
         }
 
         resetRequest.setVerified(true);
@@ -338,25 +325,38 @@ public class UserService {
         }
 
         String email = normalizeEmail(request.getEmail());
-        PasswordResetRequest resetRequest = findPasswordResetRequest(email);
-        Instant now = Instant.now();
-
-        if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
-            throw new TooManyVerificationAttemptsException("Çok fazla hatalı doğrulama denemesi yapıldı");
-        }
+        PasswordResetRequest resetRequest = requireResetCode(email, request.getCode());
 
         if (!resetRequest.isVerified()) {
             throw new VerificationCodeException("Şifre sıfırlama kodu doğrulanmalı");
         }
 
-        if (resetRequest.getExpiresAt().isBefore(now)) {
+        if (resetRequest.getExpiresAt().isBefore(Instant.now())) {
             throw new VerificationCodeException("Doğrulama kodunun süresi doldu");
         }
 
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new VerificationCodeException("Şifre sıfırlama isteği geçersiz"));
 
-        if (!verificationCodeHashService.matches(email, request.getCode(), resetRequest.getVerificationCodeHash())) {
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        passwordResetRequestRepository.delete(resetRequest);
+
+        return "Şifreniz başarıyla güncellendi";
+    }
+
+    /**
+     * Kayıtsız e-posta, yanlış kod ve deneme sınırı aynı yanıtı verir (400, "Doğrulama kodu geçersiz"):
+     * 429 dönmek hesabın varlığını belli ederdi. Sınır dolunca kod artık karşılaştırılmaz.
+     */
+    private PasswordResetRequest requireResetCode(String email, String code) {
+        PasswordResetRequest resetRequest = findPasswordResetRequest(email);
+
+        if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            throw new VerificationCodeException("Doğrulama kodu geçersiz");
+        }
+
+        if (!verificationCodeHashService.matches(email, code, resetRequest.getVerificationCodeHash())) {
             resetRequest.setFailedAttempts(resetRequest.getFailedAttempts() + 1);
             if (resetRequest.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
                 resetRequest.setLockedUntil(lockDeadline());
@@ -365,11 +365,7 @@ public class UserService {
             throw new VerificationCodeException("Doğrulama kodu geçersiz");
         }
 
-        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        userRepository.save(user);
-        passwordResetRequestRepository.delete(resetRequest);
-
-        return "Şifreniz başarıyla güncellendi";
+        return resetRequest;
     }
 
     @Transactional
@@ -689,17 +685,16 @@ public class UserService {
     }
 
     public List<UserSearchResponse> searchUsers(String query) {
-        if (query == null || query.trim().isEmpty()) {
+        if (query == null || query.replaceAll("[@\\s]+", "").length() < MIN_SEARCH_LENGTH) {
             return List.of();
         }
 
-        String tempTerm = query.trim().toLowerCase(Locale.ROOT);
-        if (tempTerm.startsWith("@")) {
-            tempTerm = tempTerm.substring(1);
-        }
-        final String searchTerm = tempTerm;
+        final String searchTerm = query.strip().toLowerCase(Locale.ROOT).replaceFirst("^[@\\s]+", "");
+        // Sorgudaki % ve _ joker sayılmaz; aksi halde "%%" herkesi listelerdi
+        String pattern = searchTerm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 
-        List<User> foundUsers = userRepository.searchUsers(searchTerm, org.springframework.data.domain.PageRequest.of(0, 20));
+        List<User> foundUsers = userRepository.searchUsers(pattern, searchTerm,
+                org.springframework.data.domain.PageRequest.of(0, 20));
 
         return foundUsers.stream()
                 .sorted((u1, u2) -> {
@@ -718,11 +713,6 @@ public class UserService {
                     if (prefixUser1 && !prefixUser2) return -1;
                     if (!prefixUser1 && prefixUser2) return 1;
 
-                    boolean prefixEmail1 = u1.getEmail() != null && u1.getEmail().toLowerCase(Locale.ROOT).startsWith(searchTerm);
-                    boolean prefixEmail2 = u2.getEmail() != null && u2.getEmail().toLowerCase(Locale.ROOT).startsWith(searchTerm);
-                    if (prefixEmail1 && !prefixEmail2) return -1;
-                    if (!prefixEmail1 && prefixEmail2) return 1;
-
                     return u1.getName().compareToIgnoreCase(u2.getName());
                 })
                 .limit(10)
@@ -731,7 +721,6 @@ public class UserService {
                         user.getName(),
                         user.getSurname(),
                         user.getUsername(),
-                        user.getEmail(),
                         user.getProfileImagePath()))
                 .toList();
     }

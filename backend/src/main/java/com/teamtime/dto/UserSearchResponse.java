@@ -6,19 +6,16 @@ public class UserSearchResponse {
     private String name;
     private String surname;
     private String username;
-
-    private String email;
     private String profileImageUrl;
 
     public UserSearchResponse() {
     }
 
-    public UserSearchResponse(Long id, String name, String surname, String username, String email, String profileImageUrl) {
+    public UserSearchResponse(Long id, String name, String surname, String username, String profileImageUrl) {
         this.id = id;
         this.name = name;
         this.surname = surname;
         this.username = username;
-        this.email = email;
         this.profileImageUrl = profileImageUrl;
     }
 
@@ -52,14 +49,6 @@ public class UserSearchResponse {
 
     public void setUsername(String username) {
         this.username = username;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
     }
 
     public String getProfileImageUrl() {
