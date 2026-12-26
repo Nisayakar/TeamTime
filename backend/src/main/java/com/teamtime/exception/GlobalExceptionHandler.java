@@ -1,5 +1,8 @@
 package com.teamtime.exception;
 
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -75,6 +78,24 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.BAD_REQUEST, "Request body is missing or malformed.", request);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMediaTypeNotSupportedException(
+            HttpMediaTypeNotSupportedException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content type is not supported.", request);
+    }
+
+    // MaxUploadSizeExceededException de bir MultipartException'dır; onun daha özel yakalayıcısı (413) öncelikli.
+    @ExceptionHandler({
+            MultipartException.class,
+            MissingServletRequestPartException.class
+    })
+    public ResponseEntity<ApiErrorResponse> handleMultipartException(Exception exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Dosya, multipart isteğinin \"file\" alanında gönderilmelidir.",
+                request);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

@@ -1,20 +1,25 @@
 package com.teamtime.dto;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
 public class UpdateProfileRequest {
 
     @NotBlank(message = "Ad boş bırakılamaz")
+    @Size(max = 255, message = "Ad en fazla 255 karakter olabilir")
     private String name;
 
     @NotBlank(message = "Soyad boş bırakılamaz")
+    @Size(max = 255, message = "Soyad en fazla 255 karakter olabilir")
     private String surname;
 
     @NotBlank(message = "Kullanıcı Adı boş bırakılamaz")
+    @Size(max = 255, message = "Kullanıcı adı en fazla 255 karakter olabilir")
     private String username;
 
     @Email(message = "Email formatı doğru olmalı")
+    @Size(max = 255, message = "Email en fazla 255 karakter olabilir")
     private String email;
 
     public UpdateProfileRequest() {

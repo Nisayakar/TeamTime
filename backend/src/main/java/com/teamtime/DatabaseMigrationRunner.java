@@ -61,6 +61,10 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
             jdbcTemplate.execute("UPDATE users SET system_role = 'USER' WHERE system_role IS NULL");
             jdbcTemplate.execute("UPDATE users SET blocked = FALSE WHERE blocked IS NULL");
 
+            // 6. Görev açıklaması: TaskRequest 1000 karaktere izin veriyor, eski sütun 255 idi
+            // (ddl-auto=update mevcut sütunun uzunluğunu değiştirmez).
+            jdbcTemplate.execute("ALTER TABLE tasks ALTER COLUMN description TYPE VARCHAR(1000)");
+
             System.out.println("=== MIGRATION APPLIED SUCCESSFULLY ===");
         } catch (Exception e) {
             e.printStackTrace();

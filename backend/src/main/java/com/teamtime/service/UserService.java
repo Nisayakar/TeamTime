@@ -1,5 +1,8 @@
 package com.teamtime.service;
 
+import com.teamtime.exception.EmailDeliveryException;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +64,8 @@ import java.util.Optional;
 
 @Service
 public class UserService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(UserService.class);
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int CODE_EXPIRATION_MINUTES = 10;
@@ -257,21 +262,28 @@ public class UserService {
 
     @Transactional
     public String requestPasswordResetCode(PasswordResetCodeRequest request) {
-        String email = normalizeEmail(request.getEmail());
-        Optional<User> user = userRepository.findByEmailIgnoreCase(email);
+        sendPasswordResetCodeIfAllowed(normalizeEmail(request.getEmail()));
+        return neutralPasswordResetMessage();
+    }
 
-        if (user.isEmpty()) {
-            return neutralPasswordResetMessage();
+    /**
+     * Yanıt her durumda aynıdır: hesabın olup olmadığı bekleme süresi, kilit ya da posta hatası üzerinden
+     * anlaşılamaz. Kayıtsız e-posta için kayıt tutulmaz ve mail gönderilmez; kayıtlı hesapta bekleme süresi
+     * ve kilit sessizce uygulanır.
+     */
+    private void sendPasswordResetCodeIfAllowed(String email) {
+        if (userRepository.findByEmailIgnoreCase(email).isEmpty()) {
+            return;
         }
 
         PasswordResetRequest resetRequest = passwordResetRequestRepository
                 .findByEmail(email)
                 .orElse(null);
-        if (resetRequest != null) {
-            requireNotLocked(resetRequest.getFailedAttempts(), resetRequest.getLockedUntil());
-            requireCooldownPassed(resetRequest.getResendAvailableAt());
-        } else {
+        if (resetRequest == null) {
             resetRequest = new PasswordResetRequest();
+        } else if (isLocked(resetRequest.getFailedAttempts(), resetRequest.getLockedUntil())
+                || resetRequest.getResendAvailableAt().isAfter(Instant.now())) {
+            return;
         }
 
         String code = verificationCodeGenerator.generateSixDigitCode();
@@ -280,9 +292,14 @@ public class UserService {
         updatePasswordResetCode(resetRequest, code);
 
         passwordResetRequestRepository.save(resetRequest);
-        emailVerificationMailService.sendPasswordResetCode(email, code);
-
-        return neutralPasswordResetMessage();
+        try {
+            emailVerificationMailService.sendPasswordResetCode(email, code);
+        } catch (EmailDeliveryException exception) {
+            LOGGER.error("Şifre sıfırlama e-postası gönderilemedi", exception);
+            // Kod ulaşmadı: kullanıcı bekleme süresine takılmadan yeniden deneyebilsin
+            resetRequest.setResendAvailableAt(Instant.now());
+            passwordResetRequestRepository.save(resetRequest);
+        }
     }
 
     @Transactional(noRollbackFor = VerificationCodeException.class)
@@ -357,29 +374,7 @@ public class UserService {
 
     @Transactional
     public String resendPasswordResetCode(PasswordResetCodeRequest request) {
-        String email = normalizeEmail(request.getEmail());
-
-        if (!userRepository.existsByEmailIgnoreCase(email)) {
-            return neutralPasswordResetMessage();
-        }
-
-        PasswordResetRequest resetRequest = passwordResetRequestRepository
-                .findByEmail(email)
-                .orElse(null);
-
-        if (resetRequest == null) {
-            return requestPasswordResetCode(request);
-        }
-
-        requireNotLocked(resetRequest.getFailedAttempts(), resetRequest.getLockedUntil());
-        requireCooldownPassed(resetRequest.getResendAvailableAt());
-
-        String code = verificationCodeGenerator.generateSixDigitCode();
-        updatePasswordResetCode(resetRequest, code);
-
-        passwordResetRequestRepository.save(resetRequest);
-        emailVerificationMailService.sendPasswordResetCode(email, code);
-
+        sendPasswordResetCodeIfAllowed(normalizeEmail(request.getEmail()));
         return neutralPasswordResetMessage();
     }
 
@@ -800,9 +795,13 @@ public class UserService {
     }
 
     private void requireNotLocked(int failedAttempts, Instant lockedUntil) {
-        if (failedAttempts >= MAX_FAILED_ATTEMPTS && lockedUntil != null && lockedUntil.isAfter(Instant.now())) {
+        if (isLocked(failedAttempts, lockedUntil)) {
             throw new TooManyVerificationAttemptsException("Çok fazla hatalı doğrulama denemesi yapıldı");
         }
+    }
+
+    private boolean isLocked(int failedAttempts, Instant lockedUntil) {
+        return failedAttempts >= MAX_FAILED_ATTEMPTS && lockedUntil != null && lockedUntil.isAfter(Instant.now());
     }
 
     private void requireCooldownPassed(Instant resendAvailableAt) {

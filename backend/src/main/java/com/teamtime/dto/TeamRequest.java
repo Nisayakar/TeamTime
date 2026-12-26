@@ -1,5 +1,6 @@
 package com.teamtime.dto;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -13,7 +14,7 @@ public class TeamRequest {
     @Size(max = 1000, message = "Takım açıklaması en fazla 1000 karakter olabilir")
     private String description;
 
-    private List<Long> memberIds;
+    private List<@NotNull(message = "Üye kimliği boş olamaz") Long> memberIds;
 
     public TeamRequest() {
     }

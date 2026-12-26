@@ -54,19 +54,13 @@ public class AdminService {
 
     public AdminPageResponse<AdminUserResponse> searchUsers(String search, int page, int size) {
         String term = search == null ? "" : search.trim();
-        Pageable pageable = PageRequest.of(
-                Math.max(page, 0),
-                normalizeSize(size),
-                Sort.by(Sort.Direction.ASC, "id"));
+        Pageable pageable = pageRequest(page, size, Sort.by(Sort.Direction.ASC, "id"));
 
         return AdminPageResponse.from(userRepository.searchForAdmin(term, pageable).map(this::toResponse));
     }
 
     public AdminPageResponse<AdminTeamResponse> getTeams(int page, int size) {
-        Pageable pageable = PageRequest.of(
-                Math.max(page, 0),
-                normalizeSize(size),
-                Sort.by(Sort.Direction.DESC, "id"));
+        Pageable pageable = pageRequest(page, size, Sort.by(Sort.Direction.DESC, "id"));
 
         return AdminPageResponse.from(teamRepository.findAdminOverview(pageable));
     }
@@ -111,6 +105,13 @@ public class AdminService {
     private User findUser(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Kullanıcı bulunamadı."));
+    }
+
+    /** Negatif ve aşırı değerler güvenli sınıra çekilir: veritabanı offset'i (page * size) int'e sığmalı. */
+    private Pageable pageRequest(int page, int size, Sort sort) {
+        int safeSize = normalizeSize(size);
+        int safePage = Math.min(Math.max(page, 0), Integer.MAX_VALUE / safeSize);
+        return PageRequest.of(safePage, safeSize, sort);
     }
 
     private int normalizeSize(int size) {

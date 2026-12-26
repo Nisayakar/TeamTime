@@ -7,9 +7,11 @@ import jakarta.validation.constraints.Size;
 public class RegisterRequest {
 
     @NotBlank(message = "Ad boş bırakılamaz")
+    @Size(max = 255, message = "Ad en fazla 255 karakter olabilir")
     private String name;
 
     @NotBlank(message = "Soyad boş bırakılamaz")
+    @Size(max = 255, message = "Soyad en fazla 255 karakter olabilir")
     private String surname;
 
     @NotBlank(message = "Kullanıcı adı boş bırakılamaz")
@@ -19,6 +21,7 @@ public class RegisterRequest {
 
     @NotBlank(message = "Email boş bırakılamaz")
     @Email(message = "Email formatı doğru olmalı")
+    @Size(max = 255, message = "Email en fazla 255 karakter olabilir")
     private String email;
 
     @NotBlank(message = "Şifre boş bırakılamaz")

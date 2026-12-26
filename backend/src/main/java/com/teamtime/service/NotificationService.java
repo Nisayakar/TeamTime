@@ -275,6 +275,11 @@ public class NotificationService {
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new IllegalArgumentException("Size must be between 1 and 50.");
         }
+
+        // Veritabanı offset'i (page * size) int'e sığmalı
+        if (page > Integer.MAX_VALUE / size) {
+            throw new IllegalArgumentException("Page is too large.");
+        }
     }
 
     private String roleLabel(String role) {

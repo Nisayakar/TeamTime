@@ -25,6 +25,8 @@ import java.util.UUID;
 @Service
 public class TaskAttachmentService {
 
+    private static final int MAX_FILE_NAME_LENGTH = 255;
+
     private final TaskRepository taskRepository;
     private final TaskAttachmentRepository taskAttachmentRepository;
     private final TeamMemberRepository teamMemberRepository;
@@ -65,6 +67,12 @@ public class TaskAttachmentService {
 
         if (detectedMimeType == null) {
             throw new IllegalArgumentException("Geçersiz dosya formatı. Sadece PDF, JPEG, PNG ve WEBP formatları desteklenmektedir.");
+        }
+
+        // task_attachments.file_name sütunu 255 karakterdir; dosya diske yazılmadan reddedilir
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename != null && originalFilename.length() > MAX_FILE_NAME_LENGTH) {
+            throw new IllegalArgumentException("Dosya adı en fazla " + MAX_FILE_NAME_LENGTH + " karakter olabilir.");
         }
 
         Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
