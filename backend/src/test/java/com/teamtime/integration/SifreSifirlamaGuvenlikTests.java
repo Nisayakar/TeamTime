@@ -4,7 +4,9 @@ import com.teamtime.testsupport.IntegrationTest;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -232,6 +234,133 @@ class SifreSifirlamaGuvenlikTests {
         kayitEngeliniKontrolEt(eposta);
     }
 
+    // ---------------- uç noktalar ----------------
+
+    @Test
+    @DisplayName("Doğrulanmış kodla şifre sıfırlanır ve yeni şifreyle giriş yapılır")
+    void dogrulanmisKodlaSifreSifirlanir() throws Exception {
+        // Hazırla
+        kodlariHazirla();
+        User kullanici = kullaniciOlustur();
+        assertEquals(200, sifirlamaKoduIste(kullanici.getEmail()));
+        assertEquals(200, sifirlamaKoduDogrula(kullanici.getEmail(), ILK_KOD));
+
+        // Çalıştır
+        int durum = sifreSifirla(kullanici.getEmail(), "yeniSifre123", "yeniSifre123", ILK_KOD);
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(200, durum),
+                () -> assertEquals(200, gonder("/api/login",
+                        Map.of("email", kullanici.getEmail(), "password", "yeniSifre123"))),
+                () -> assertEquals(401, gonder("/api/login",
+                        Map.of("email", kullanici.getEmail(), "password", ESKI_SIFRE))));
+    }
+
+    @Test
+    @DisplayName("Yanlış kod, uyuşmayan veya kısa şifre ile sıfırlama reddedilir")
+    void gecersizGirdiyleSifreSifirlanamaz() throws Exception {
+        // Hazırla
+        kodlariHazirla();
+        User kullanici = kullaniciOlustur();
+        String eposta = kullanici.getEmail();
+        assertEquals(200, sifirlamaKoduIste(eposta));
+        assertEquals(200, sifirlamaKoduDogrula(eposta, ILK_KOD));
+
+        // Çalıştır
+        int yanlisKod = sifreSifirla(eposta, "yeniSifre123", "yeniSifre123", YANLIS_KOD);
+        int uyusmayan = sifreSifirla(eposta, "yeniSifre123", "baskaSifre123", ILK_KOD);
+        int kisa = sifreSifirla(eposta, "123", "123", ILK_KOD);
+
+        // Kontrol et
+        String kayitliSifre = kullaniciDeposu.findById(kullanici.getId()).orElseThrow().getPassword();
+        assertAll(
+                () -> assertEquals(400, yanlisKod),
+                () -> assertEquals(400, uyusmayan),
+                () -> assertEquals(400, kisa),
+                () -> assertTrue(sifreleyici.matches(ESKI_SIFRE, kayitliSifre), "Şifre değişmemeli"));
+    }
+
+    @Test
+    @DisplayName("Bekleme süresi dolunca sıfırlama kodu yeniden gönderilir")
+    void sifirlamaKoduYenidenGonderilir() throws Exception {
+        // Hazırla
+        kodlariHazirla();
+        User kullanici = kullaniciOlustur();
+        String eposta = kullanici.getEmail();
+        assertEquals(200, sifirlamaKoduIste(eposta));
+        PasswordResetRequest istek = sifirlamaDeposu.findByEmail(eposta).orElseThrow();
+        istek.setResendAvailableAt(Instant.now().minusSeconds(1));
+        sifirlamaDeposu.save(istek);
+
+        // Çalıştır
+        int durum = gonder("/api/auth/password/resend-code", Map.of("email", eposta));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(200, durum),
+                () -> verify(postaGonderici, times(2)).send(any(SimpleMailMessage.class)),
+                () -> assertEquals(400, sifirlamaKoduDogrula(eposta, ILK_KOD), "Eski kod geçersiz olmalı"),
+                () -> assertEquals(200, sifirlamaKoduDogrula(eposta, YENI_KOD)));
+    }
+
+    @Test
+    @DisplayName("Kayıtsız e-postaya sıfırlama kodu gönderilmez, geçersiz e-posta reddedilir")
+    void sifirlamaKoduYenidenGondermeKayitsizVeGecersizEposta() throws Exception {
+        // Çalıştır
+        int kayitsiz = gonder("/api/auth/password/resend-code", Map.of("email", benzersiz() + "@ornek.com"));
+        int gecersiz = gonder("/api/auth/password/resend-code", Map.of("email", "eposta-degil"));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(200, kayitsiz),
+                () -> assertEquals(400, gecersiz),
+                () -> verify(postaGonderici, never()).send(any(SimpleMailMessage.class)));
+    }
+
+    @Test
+    @DisplayName("Bekleme süresi dolunca kayıt kodu yeniden gönderilir")
+    void kayitKoduYenidenGonderilir() throws Exception {
+        // Hazırla
+        kodlariHazirla();
+        String ek = benzersiz();
+        String eposta = ek + "@ornek.com";
+        assertEquals(200, kayitKoduIste(eposta, "ad_" + ek));
+        PendingRegistration kayit = bekleyenKayitDeposu.findByEmail(eposta).orElseThrow();
+        kayit.setResendAvailableAt(Instant.now().minusSeconds(1));
+        bekleyenKayitDeposu.save(kayit);
+
+        // Çalıştır
+        int durum = gonder("/api/auth/register/resend-code", Map.of("email", eposta));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(200, durum),
+                () -> verify(postaGonderici, times(2)).send(any(SimpleMailMessage.class)),
+                () -> assertEquals(400, kayitKoduDogrula(eposta, ILK_KOD), "Eski kod geçersiz olmalı"),
+                () -> assertEquals(200, kayitKoduDogrula(eposta, YENI_KOD)));
+    }
+
+    @Test
+    @DisplayName("Kayıt kodu yeniden gönderme; kayıtsız, hesabı olan ve geçersiz e-postayı reddeder")
+    void kayitKoduYenidenGondermeGecersizDurumlar() throws Exception {
+        // Hazırla
+        User kullanici = kullaniciOlustur();
+
+        // Çalıştır
+        int bekleyenKaydiOlmayan = gonder("/api/auth/register/resend-code",
+                Map.of("email", benzersiz() + "@ornek.com"));
+        int hesabiOlan = gonder("/api/auth/register/resend-code", Map.of("email", kullanici.getEmail()));
+        int gecersiz = gonder("/api/auth/register/resend-code", Map.of("email", "eposta-degil"));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(400, bekleyenKaydiOlmayan),
+                () -> assertEquals(409, hesabiOlan),
+                () -> assertEquals(400, gecersiz),
+                () -> verify(postaGonderici, never()).send(any(SimpleMailMessage.class)));
+    }
+
     // ---------------- yardımcılar ----------------
 
     private void kodlariHazirla() {
@@ -263,6 +392,11 @@ class SifreSifirlamaGuvenlikTests {
 
     private int sifirlamaKoduDogrula(String eposta, String kod) throws Exception {
         return gonder("/api/auth/password/verify-code", Map.of("email", eposta, "code", kod));
+    }
+
+    private int sifreSifirla(String eposta, String sifre, String tekrar, String kod) throws Exception {
+        return gonder("/api/auth/password/reset",
+                Map.of("email", eposta, "newPassword", sifre, "confirmPassword", tekrar, "code", kod));
     }
 
     private int kayitKoduIste(String eposta, String kullaniciAdi) throws Exception {
