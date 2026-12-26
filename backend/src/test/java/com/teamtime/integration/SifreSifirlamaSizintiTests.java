@@ -111,7 +111,62 @@ class SifreSifirlamaSizintiTests {
         verify(postaGonderici, times(3)).send(mektup(kayitli.getEmail()));
     }
 
+    @Test
+    @DisplayName("Kod doğrulama ve sıfırlamada kayıtlı ve kayıtsız e-posta aynı yanıt dizisini alır")
+    void dogrulamaVeSifirlamaAyniYanit() throws Exception {
+        User kayitli = kullaniciOlustur();
+        String kayitsiz = benzersiz() + "@ornek.com";
+        ucKez(ISTE, kayitli.getEmail());
+        ucKez(ISTE, kayitsiz);
+
+        // 5 yanlış denemenin ötesine geçilir
+        List<String> kayitliDizi = kodDenemeleri(kayitli.getEmail());
+        List<String> kayitsizDizi = kodDenemeleri(kayitsiz);
+
+        assertEquals(kayitsizDizi, kayitliDizi);
+    }
+
+    @Test
+    @DisplayName("Süresi dolmuş ya da doğrulanmamış istek, yanlış kodla kayıtsız e-postadan ayırt edilemez")
+    void durumBilgisiKodsuzSizmaz() throws Exception {
+        User dogrulanmamis = kullaniciOlustur();
+        User suresiDolmus = kullaniciOlustur();
+        ucKez(ISTE, dogrulanmamis.getEmail());
+        ucKez(ISTE, suresiDolmus.getEmail());
+        PasswordResetRequest istek = sifirlamaDeposu.findByEmail(suresiDolmus.getEmail()).orElseThrow();
+        istek.setExpiresAt(Instant.now().minusSeconds(1));
+        sifirlamaDeposu.save(istek);
+        String kayitsiz = benzersiz() + "@ornek.com";
+
+        for (String eposta : List.of(dogrulanmamis.getEmail(), suresiDolmus.getEmail())) {
+            assertAll(eposta,
+                    () -> assertEquals(dogrula(kayitsiz, "000000"), dogrula(eposta, "000000")),
+                    () -> assertEquals(sifirla(kayitsiz, "000000"), sifirla(eposta, "000000")));
+        }
+    }
+
     // ---------------- yardımcılar ----------------
+
+    private List<String> kodDenemeleri(String eposta) throws Exception {
+        List<String> yanitlar = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            yanitlar.add(dogrula(eposta, "000000"));
+        }
+        for (int i = 0; i < 4; i++) {
+            yanitlar.add(sifirla(eposta, "000000"));
+        }
+        yanitlar.add(dogrula(eposta, "000000"));
+        return yanitlar;
+    }
+
+    private String dogrula(String eposta, String kod) throws Exception {
+        return yanit("/api/auth/password/verify-code", java.util.Map.of("email", eposta, "code", kod));
+    }
+
+    private String sifirla(String eposta, String kod) throws Exception {
+        return yanit("/api/auth/password/reset", java.util.Map.of("email", eposta, "code", kod,
+                "newPassword", "yeniSifre123", "confirmPassword", "yeniSifre123"));
+    }
 
     private static SimpleMailMessage mektup(String eposta) {
         return argThat((SimpleMailMessage m) -> m != null && m.getTo() != null && eposta.equals(m.getTo()[0]));
@@ -120,18 +175,22 @@ class SifreSifirlamaSizintiTests {
     private List<String> ucKez(String adres, String eposta) throws Exception {
         List<String> yanitlar = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            var yanit = mockMvc.perform(post(adres)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(nesneDonusturucu.writeValueAsString(java.util.Map.of("email", eposta))))
-                    .andReturn().getResponse();
-            String govde = yanit.getContentAsString(StandardCharsets.UTF_8);
-            // Hata gövdelerindeki zaman damgası karşılaştırmayı bozmasın
-            if (yanit.getStatus() >= 400) {
-                govde = nesneDonusturucu.readTree(govde).path("message").asText();
-            }
-            yanitlar.add(yanit.getStatus() + " " + govde);
+            yanitlar.add(yanit(adres, java.util.Map.of("email", eposta)));
         }
         return yanitlar;
+    }
+
+    private String yanit(String adres, java.util.Map<String, String> istek) throws Exception {
+        var yanit = mockMvc.perform(post(adres)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(nesneDonusturucu.writeValueAsString(istek)))
+                .andReturn().getResponse();
+        String govde = yanit.getContentAsString(StandardCharsets.UTF_8);
+        // Hata gövdelerindeki zaman damgası karşılaştırmayı bozmasın
+        if (yanit.getStatus() >= 400) {
+            govde = nesneDonusturucu.readTree(govde).path("message").asText();
+        }
+        return yanit.getStatus() + " " + govde;
     }
 
     private String benzersiz() {

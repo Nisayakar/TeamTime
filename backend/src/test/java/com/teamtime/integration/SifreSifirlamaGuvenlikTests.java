@@ -419,7 +419,8 @@ class SifreSifirlamaGuvenlikTests {
         for (int i = 0; i < 5; i++) {
             assertEquals(400, sifirlamaKoduDogrula(eposta, YANLIS_KOD));
         }
-        assertEquals(429, sifirlamaKoduDogrula(eposta, ILK_KOD));
+        // Sınır dolunca doğru kod da reddedilir; kayıtsız e-postadan ayırt edilmesin diye 429 değil 400
+        assertEquals(400, sifirlamaKoduDogrula(eposta, ILK_KOD));
 
         PasswordResetRequest istek = sifirlamaDeposu.findByEmail(eposta).orElseThrow();
         istek.setResendAvailableAt(Instant.now().minusSeconds(1));
@@ -427,11 +428,13 @@ class SifreSifirlamaGuvenlikTests {
     }
 
     private void sifirlamaEngeliniKontrolEt(String eposta) throws Exception {
-        int durum = sifirlamaKoduDogrula(eposta, YENI_KOD);
+        int yeniKodla = sifirlamaKoduDogrula(eposta, YENI_KOD);
+        int ilkKodla = sifirlamaKoduDogrula(eposta, ILK_KOD);
         boolean dogrulandi = sifirlamaDeposu.findByEmail(eposta).orElseThrow().isVerified();
 
         assertAll(
-                () -> assertEquals(429, durum, "Yeni kodla doğrulama da engellenmeli"),
+                () -> assertEquals(400, yeniKodla, "Yeni kodla doğrulama da engellenmeli"),
+                () -> assertEquals(400, ilkKodla, "Eski kodla doğrulama da engellenmeli"),
                 () -> assertFalse(dogrulandi, "İstek doğrulanmış sayılmamalı"));
     }
 

@@ -123,6 +123,47 @@ class KullaniciUcNoktaTests {
     }
 
     @Test
+    @DisplayName("E-posta yalnızca tam adresle eşleşir ve yanıtta e-posta dönmez")
+    void epostaYalnizTamAdresleBulunur() throws Exception {
+        // Hazırla
+        User arayan = kullaniciOlustur("eposta_arayan");
+        User hedef = kullaniciOlustur("gizli_hedef");
+        hedef.setEmail("cok.gizli.adres@sirket.example");
+        kullaniciDeposu.save(hedef);
+
+        // Çalıştır
+        MvcResult parca = gonder(arayan, get("/api/users/search").param("query", "cok.gizli"));
+        MvcResult alanAdi = gonder(arayan, get("/api/users/search").param("query", "@sirket.example"));
+        MvcResult tam = gonder(arayan, get("/api/users/search").param("query", " Cok.Gizli.Adres@SIRKET.example "));
+        MvcResult adParcasi = gonder(arayan, get("/api/users/search").param("query", "gizli_he"));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(0, govde(parca).size(), "parça e-posta"),
+                () -> assertEquals(0, govde(alanAdi).size(), "alan adı"),
+                () -> assertEquals(1, govde(tam).size(), "tam e-posta"),
+                () -> assertEquals(hedef.getId(), govde(tam).path(0).path("id").asLong()),
+                () -> assertFalse(govde(tam).path(0).has("email"), "E-posta alanı dönmemeli"),
+                () -> assertEquals(1, govde(adParcasi).size(), "kullanıcı adında parça arama"));
+    }
+
+    @Test
+    @DisplayName("İki karakterden kısa sorgu ve joker karakterler kimseyi listelemez")
+    void kisaVeJokerSorguBosDoner() throws Exception {
+        // Hazırla
+        User arayan = kullaniciOlustur("kisa_arayan");
+        kullaniciOlustur("kisa_hedef");
+
+        // Çalıştır ve kontrol et
+        for (String sorgu : new String[] {"@", " @ ", "@k", "k", "@ @", "%", "%%", "__", "@%_"}) {
+            MvcResult sonuc = gonder(arayan, get("/api/users/search").param("query", sorgu));
+            assertAll(sorgu,
+                    () -> assertEquals(200, durum(sonuc)),
+                    () -> assertEquals(0, govde(sonuc).size()));
+        }
+    }
+
+    @Test
     @DisplayName("Token olmadan veya sorgu parametresi olmadan arama yapılamaz")
     void gecersizAramaReddedilir() throws Exception {
         // Hazırla

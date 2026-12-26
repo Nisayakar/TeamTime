@@ -28,7 +28,6 @@ import com.teamtime.dto.ResetPasswordRequest;
 import com.teamtime.dto.VerifyPasswordResetCodeRequest;
 import com.teamtime.entity.PasswordResetRequest;
 import com.teamtime.entity.User;
-import com.teamtime.exception.TooManyVerificationAttemptsException;
 import com.teamtime.exception.VerificationCodeException;
 import com.teamtime.repository.PasswordResetRequestRepository;
 import com.teamtime.repository.UserRepository;
@@ -133,7 +132,10 @@ class PasswordResetTests {
         }
 
         assertThatThrownBy(() -> userService.verifyPasswordResetCode(new VerifyPasswordResetCodeRequest("ayse@example.com", "123456")))
-                .isInstanceOf(TooManyVerificationAttemptsException.class);
+                // Kayıtsız e-postayla aynı hata (429 değil); doğru kod artık kabul edilmez
+                .isInstanceOf(VerificationCodeException.class)
+                .hasMessage("Doğrulama kodu geçersiz");
+        assertThat(passwordResetRequestRepository.findByEmail("ayse@example.com").orElseThrow().isVerified()).isFalse();
     }
 
     @Test

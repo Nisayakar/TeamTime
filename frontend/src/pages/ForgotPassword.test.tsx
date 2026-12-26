@@ -140,6 +140,6 @@ describe("ForgotPassword page", () => {
         await user.type(screen.getByLabelText("E-mail adresi"), "ayse@example.com");
         await user.click(screen.getByRole("button", { name: "Sıfırlama Kodu Gönder" }));
 
-        expect((await screen.findAllByText("Doğrulama kodu hatalı.")).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Doğrulama kodu hatalı. Birkaç hatalı denemeden sonra yeni kod istemeniz gerekir.")).length).toBeGreaterThan(0);
     });
 });

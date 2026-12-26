@@ -13,7 +13,7 @@ describe("User Search and Selection UI", () => {
         localStorage.setItem("user", JSON.stringify({ id: 1 }));
     });
 
-    it("Create Team - user picker displays username and email and sends id", async () => {
+    it("Create Team - user picker displays name and @username and sends id", async () => {
         const fetchMock = vi.fn<typeof fetch>().mockImplementation((url, init) => {
             const urlStr = url.toString();
             console.log("CreateTeam fetch:", urlStr, init?.method);
@@ -28,7 +28,7 @@ describe("User Search and Selection UI", () => {
             }
             if (urlStr.includes("/users/search")) {
                 return Promise.resolve(mockJsonResponse([
-                    { id: 2, name: "Nisa", surname: "Yakar", username: "nisayakar", email: "nisa.yakar@gmail.com" }
+                    { id: 2, name: "Nisa", surname: "Yakar", username: "nisayakar" }
                 ]));
             }
             return Promise.resolve(mockJsonResponse({}));
@@ -41,10 +41,10 @@ describe("User Search and Selection UI", () => {
         const inputs = screen.getAllByRole("textbox");
         await userEvent.type(inputs[0], "My Team");
         await userEvent.type(inputs[1], "My Desc");
-        await userEvent.type(screen.getByPlaceholderText("Kullanıcı adı veya e-posta ile ara..."), "nisa");
+        await userEvent.type(screen.getByPlaceholderText("Ad, kullanıcı adı veya tam e-posta ile ara..."), "nisa");
 
-        // Autocomplete option should display name, @username, and email
-        const option = await screen.findByRole("button", { name: /Nisa Yakar.*@nisayakar.*nisa\.yakar@gmail\.com/ });
+        // Autocomplete option displays name and @username only
+        const option = await screen.findByRole("button", { name: /Nisa Yakar.*@nisayakar/ });
         expect(option).toBeInTheDocument();
         
         await userEvent.click(option);
@@ -64,7 +64,7 @@ describe("User Search and Selection UI", () => {
         });
     });
 
-    it("TeamDetails - user picker displays username and email and sends id", async () => {
+    it("TeamDetails - user picker displays name and @username and sends id", async () => {
         const fetchMock = vi.fn<typeof fetch>().mockImplementation((url, init) => {
             const urlStr = url.toString();
             console.log("TeamDetails fetch:", urlStr);
@@ -84,7 +84,7 @@ describe("User Search and Selection UI", () => {
             }
             if (urlStr.includes("/users/search")) {
                 return Promise.resolve(mockJsonResponse([
-                    { id: 2, name: "Ahmet", surname: "Yilmaz", username: "ahmet", email: "ahmet@gmail.com" }
+                    { id: 2, name: "Ahmet", surname: "Yilmaz", username: "ahmet" }
                 ]));
             }
             if (urlStr.includes("/team-invitations/team/1") && init?.method === "POST") {
@@ -105,17 +105,16 @@ describe("User Search and Selection UI", () => {
         await screen.findByText("Takım Üyeleri");
 
         // Type in search
-        await userEvent.type(screen.getByPlaceholderText("Kullanıcı adı veya e-posta ile ara..."), "ahmet");
+        await userEvent.type(screen.getByPlaceholderText("Ad, kullanıcı adı veya tam e-posta ile ara..."), "ahmet");
 
         // Option
-        const option = await screen.findByRole("button", { name: /Ahmet Yilmaz.*@ahmet.*ahmet@gmail\.com/ });
+        const option = await screen.findByRole("button", { name: /Ahmet Yilmaz.*@ahmet/ });
         expect(option).toBeInTheDocument();
         
         await userEvent.click(option);
 
         // Selected display
         expect(screen.getByText("Ahmet Yilmaz (@ahmet)")).toBeInTheDocument();
-        expect(screen.getByText(/ahmet@gmail\.com/)).toBeInTheDocument();
 
         // Send invitation
         await userEvent.click(screen.getByRole("button", { name: "Davet Gönder" }));

@@ -66,19 +66,19 @@ class UserSearchTests {
 
     @Test
     void searchUsers_withExactUsername_shouldRankFirst() {
-        when(userRepository.searchUsers(eq("nisayakar"), any(Pageable.class)))
+        when(userRepository.searchUsers(eq("nisayakar"), eq("nisayakar"), any(Pageable.class)))
                 .thenReturn(List.of(user2, user3, user1)); // return out of order
 
         List<UserSearchResponse> results = userService.searchUsers("nisayakar");
 
         assertEquals(3, results.size());
         assertEquals("nisayakar", results.get(0).getUsername()); // user1
-        assertEquals("nisayakar@hotmail.com", results.get(1).getEmail()); // exact email (user2) or prefix
+        assertEquals("nisayakar2", results.get(1).getUsername()); // kullanici adi on eki
     }
 
     @Test
     void searchUsers_withAtSymbol_shouldStripAtSymbol() {
-        when(userRepository.searchUsers(eq("nisayakar"), any(Pageable.class)))
+        when(userRepository.searchUsers(eq("nisayakar"), eq("nisayakar"), any(Pageable.class)))
                 .thenReturn(List.of(user1, user2));
 
         List<UserSearchResponse> results = userService.searchUsers("@nisayakar");
@@ -89,18 +89,18 @@ class UserSearchTests {
 
     @Test
     void searchUsers_withExactEmail_shouldRankHigh() {
-        when(userRepository.searchUsers(eq("nisa.yakar@gmail.com"), any(Pageable.class)))
+        when(userRepository.searchUsers(eq("nisa.yakar@gmail.com"), eq("nisa.yakar@gmail.com"), any(Pageable.class)))
                 .thenReturn(List.of(user2, user1));
 
         List<UserSearchResponse> results = userService.searchUsers("nisa.yakar@gmail.com");
 
         assertEquals(2, results.size());
-        assertEquals("nisa.yakar@gmail.com", results.get(0).getEmail()); // user1
+        assertEquals(1L, results.get(0).getId()); // user1
     }
 
     @Test
     void searchUsers_caseInsensitive() {
-        when(userRepository.searchUsers(eq("nisayakar"), any(Pageable.class)))
+        when(userRepository.searchUsers(eq("nisayakar"), eq("nisayakar"), any(Pageable.class)))
                 .thenReturn(List.of(user1));
 
         List<UserSearchResponse> results = userService.searchUsers("NisaYakar");
@@ -111,7 +111,7 @@ class UserSearchTests {
 
     @Test
     void searchUsers_sameNameUsers_canBeDistinguished() {
-        when(userRepository.searchUsers(eq("yakar"), any(Pageable.class)))
+        when(userRepository.searchUsers(eq("yakar"), eq("yakar"), any(Pageable.class)))
                 .thenReturn(List.of(user1, user2, user4));
 
         List<UserSearchResponse> results = userService.searchUsers("yakar");

@@ -748,7 +748,7 @@ class UserServiceTests {
         sifirlamaIstegiHazirla().setFailedAttempts(5);
 
         // Çalıştır
-        assertThrows(TooManyVerificationAttemptsException.class, () -> kullaniciServisi.verifyPasswordResetCode(
+        assertThrows(VerificationCodeException.class, () -> kullaniciServisi.verifyPasswordResetCode(
                 new VerifyPasswordResetCodeRequest(EPOSTA, KOD)));
 
         // Kontrol et
@@ -760,6 +760,7 @@ class UserServiceTests {
     void suresiDolmusSifirlamaKoduReddedilir() {
         // Hazırla
         sifirlamaIstegiHazirla().setExpiresAt(Instant.now().minusSeconds(1));
+        when(kodOzetleyici.matches(EPOSTA, KOD, OZET)).thenReturn(true);
 
         // Çalıştır
         assertThrows(VerificationCodeException.class, () -> kullaniciServisi.verifyPasswordResetCode(
@@ -870,6 +871,7 @@ class UserServiceTests {
     void kullaniciYoksaSifreSifirlanmaz() {
         // Hazırla
         sifirlamaIstegiHazirla().setVerified(true);
+        when(kodOzetleyici.matches(EPOSTA, KOD, OZET)).thenReturn(true);
         when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.empty());
 
         // Çalıştır
@@ -1197,8 +1199,6 @@ class UserServiceTests {
             "ali@ornek.com, Zeki,u1,ali@ornek.com, Ayse,u2,ali@ornek.com.tr",
             "ali@ornek.com, Zeki,u1,ali@ornek.com, Ayse,u2,NULL",
             "ali, Zeki,alican,NULL, Ayse,veli_ali,NULL",
-            "ali, Zeki,u1,alis@x.com, Ayse,u2,x@ali.com",
-            "ali, Zeki,u1,alis@x.com, Ayse,u2,NULL",
             "ali, ayse,u1,NULL, Zeki,u2,NULL"
     }, nullValues = "NULL")
     @DisplayName("searchUsers: sonuçlar eşleşme önceliğine, sonra ada göre sıralanır")
@@ -1208,7 +1208,7 @@ class UserServiceTests {
         // Hazırla
         User ust = arananKullanici(1L, ustAd, ustKullanici, ustEposta);
         User alt = arananKullanici(2L, altAd, altKullanici, altEposta);
-        when(kullaniciDeposu.searchUsers(sorgu, PageRequest.of(0, 20)))
+        when(kullaniciDeposu.searchUsers(sorgu, sorgu, PageRequest.of(0, 20)))
                 .thenReturn(List.of(ust, alt))
                 .thenReturn(List.of(alt, ust));
 
@@ -1229,7 +1229,7 @@ class UserServiceTests {
         for (long i = 1; i <= 12; i++) {
             bulunanlar.add(arananKullanici(i, "Ad" + (char) ('a' + i), "ali" + i, null));
         }
-        when(kullaniciDeposu.searchUsers("ali", PageRequest.of(0, 20))).thenReturn(bulunanlar);
+        when(kullaniciDeposu.searchUsers("ali", "ali", PageRequest.of(0, 20))).thenReturn(bulunanlar);
 
         // Çalıştır
         List<UserSearchResponse> sonuc = kullaniciServisi.searchUsers(" @ALI ");
@@ -1243,7 +1243,7 @@ class UserServiceTests {
     @DisplayName("searchUsers: Türkçe locale altında büyük I içeren sorgu küçük harfe doğru çevrilir")
     void turkceLocaleAltindaArama() {
         // Hazırla
-        when(kullaniciDeposu.searchUsers("ilgin", PageRequest.of(0, 20)))
+        when(kullaniciDeposu.searchUsers("ilgin", "ilgin", PageRequest.of(0, 20)))
                 .thenReturn(List.of(arananKullanici(1L, "Ilgin", "ilgin", "ilgin@ornek.com")));
 
         // Çalıştır
@@ -1577,7 +1577,6 @@ class UserServiceTests {
         PasswordResetRequest istek = sifirlamaIstegiHazirla();
         istek.setVerified(true);
         istek.setFailedAttempts(4);
-        User kullanici = kullaniciEpostaIleBulunur();
         when(kodOzetleyici.matches(EPOSTA, KOD, OZET)).thenReturn(false);
         Instant once = Instant.now();
 
@@ -1588,7 +1587,7 @@ class UserServiceTests {
         // Kontrol et
         assertEquals(5, istek.getFailedAttempts());
         assertFalse(istek.getLockedUntil().isBefore(once.plusSeconds(900)));
-        assertEquals("sifreli", kullanici.getPassword());
+        verify(kullaniciDeposu, never()).save(any());
         verify(sifirlamaDeposu).save(istek);
         verifyNoInteractions(sifreleyici);
     }
@@ -1602,7 +1601,7 @@ class UserServiceTests {
         istek.setFailedAttempts(5);
 
         // Çalıştır
-        assertThrows(TooManyVerificationAttemptsException.class,
+        assertThrows(VerificationCodeException.class,
                 () -> kullaniciServisi.resetPassword(sifreIstegi("yeniParola", "yeniParola")));
 
         // Kontrol et
