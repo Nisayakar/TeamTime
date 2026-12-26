@@ -1,0 +1,366 @@
+{
+  "aciklama": "Vizyon/kapsam belgelerinden LLM ile cikarilip gozden gecirilen fonksiyonel gereksinimler. Yeniden uretmek icin: bash ai-agent/run.sh ajan --gereksinim-uret",
+  "uretici": "Gemini (gemini-3.6-flash); kaynak koda karsi elle gozden gecirildi",
+  "gereksinimler": [
+    {
+      "id": "FG-01",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar e-posta dogrulama kodu ile yeni hesap kaydi olusturabilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/auth/register/request-code, /verify, /resend-code"
+    },
+    {
+      "id": "FG-02",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar e-posta ve sifreleri ile sisteme giris yapabilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/login"
+    },
+    {
+      "id": "FG-03",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar kendi profil bilgilerini goruntuleyebilmeli ve guncelleyebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/profile ve PUT /api/profile"
+    },
+    {
+      "id": "FG-04",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar sifre sifirlama talebinde bulunabilmeli ve kod ile sifrelerini sifirlayabilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/auth/password/reset"
+    },
+    {
+      "id": "FG-05",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar profil avatarlarini yukleyebilmeli ve kaldirabilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/profile/avatar ve DELETE /api/profile/avatar"
+    },
+    {
+      "id": "FG-06",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar mevcut sifreleriyle yeni sifre belirleyebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "PUT /api/profile/password"
+    },
+    {
+      "id": "FG-07",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar e-posta adresini yeni adrese gonderilen kodla dogrulayarak degistirebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/profile/email/request-code, /verify"
+    },
+    {
+      "id": "FG-08",
+      "modul": "Kullanici Yonetimi",
+      "aciklama": "Kullanicilar kendi hesaplarini silebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "DELETE /api/profile (UserService#deleteProfile)"
+    },
+    {
+      "id": "FG-09",
+      "modul": "Proje Yonetimi",
+      "aciklama": "Kullanicilar yeni projeler olusturabilmeli, proje detaylarini guncelleyebilmeli ve silebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "ProjectController"
+    },
+    {
+      "id": "FG-10",
+      "modul": "Proje Yonetimi",
+      "aciklama": "Kullanicilar dahil olduklari projelerin listesini ve detaylarini goruntuleyebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/projects ve GET /api/projects/{id}"
+    },
+    {
+      "id": "FG-11",
+      "modul": "Proje Yonetimi",
+      "aciklama": "Kullanicilar tamamlanan projeleri sistem uzerinde arsivleyebilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Proje arsivleme backend uc noktasi veya servis metodu bulunmamaktadir."
+    },
+    {
+      "id": "FG-12",
+      "modul": "Ekip Yonetimi",
+      "aciklama": "Kullanicilar yeni takimlar olusturabilmeli, duzenleyebilmeli ve silebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TeamController"
+    },
+    {
+      "id": "FG-13",
+      "modul": "Ekip Yonetimi",
+      "aciklama": "Takim sahipleri takima kullanici davet edebilmeli ve davetleri yonetebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TeamInvitationController"
+    },
+    {
+      "id": "FG-14",
+      "modul": "Ekip Yonetimi",
+      "aciklama": "Takim sahipleri takim uyelerinin rollerini (admin/member) degistirebilmeli veya sahipligi devredebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TeamMemberController"
+    },
+    {
+      "id": "FG-15",
+      "modul": "Ekip Yonetimi",
+      "aciklama": "Takim uyeleri uye listesini goruntuleyebilmeli ve takimdan ayrilabilmelidir.",
+      "kaynak": "v1.0 belgesi",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/teams/{teamId}/members, DELETE .../members/me"
+    },
+    {
+      "id": "FG-16",
+      "modul": "Ekip Yonetimi",
+      "aciklama": "Takim yoneticileri kayitli kullanicilari arayarak takima ekleyebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/users/search, POST /api/teams/{teamId}/members"
+    },
+    {
+      "id": "FG-17",
+      "modul": "Gorev Yonetimi",
+      "aciklama": "Kullanicilar projeler icinde gorev olusturabilmeli, gorev durumunu, onceligini ve teslim tarihini guncelleyebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TaskController"
+    },
+    {
+      "id": "FG-18",
+      "modul": "Gorev Yonetimi",
+      "aciklama": "Kullanicilar gorevleri belirli ekip uyelerine atayabilmeli, atanan uyeler atamayi kabul veya reddedebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "POST /api/tasks/{id}/assignment/accept ve POST /api/tasks/{id}/assignment/reject"
+    },
+    {
+      "id": "FG-19",
+      "modul": "Gorev Yonetimi",
+      "aciklama": "Kullanicilar gorevlerin altina yorum yazabilmeli ve yorumlari silebilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "uygulandi",
+      "dayanak": "TaskCommentController"
+    },
+    {
+      "id": "FG-20",
+      "modul": "Gorev Yonetimi",
+      "aciklama": "Teslim tarihi gecen gorevler gecikmis olarak gosterilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "uygulandi",
+      "dayanak": "TaskService#isOverdue, GET /api/dashboard"
+    },
+    {
+      "id": "FG-21",
+      "modul": "Belge Yonetimi",
+      "aciklama": "Kullanicilar gorevlere dosya ekleri yukleyebilmeli, indirebilmeli ve silebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TaskAttachmentController"
+    },
+    {
+      "id": "FG-22",
+      "modul": "Belge Yonetimi",
+      "aciklama": "DOCX ve PPT belgeleri yuklenebilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "TaskAttachmentService yalnizca PDF, JPEG, PNG, WEBP kabul eder"
+    },
+    {
+      "id": "FG-23",
+      "modul": "Belge Yonetimi",
+      "aciklama": "Belgeler kategorilere ayrilabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "TaskAttachment icinde kategori alani yok"
+    },
+    {
+      "id": "FG-24",
+      "modul": "Bildirim Sistemi",
+      "aciklama": "Kullanicilar kendilerine atanan gorevler veya takim davetleri ile ilgili bildirimleri goruntuleyebilmeli ve okundu olarak isaretleyebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "NotificationController"
+    },
+    {
+      "id": "FG-25",
+      "modul": "Bildirim Sistemi",
+      "aciklama": "Teslim tarihi yaklasan ya da gecen gorevler icin hatirlatma bildirimi olusmalidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "TaskReminderScheduler (DUE_SOON, OVERDUE)"
+    },
+    {
+      "id": "FG-26",
+      "modul": "Bildirim Sistemi",
+      "aciklama": "Onemli bildirimler kullaniciya e-posta ile de gonderilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "NotificationEmailService"
+    },
+    {
+      "id": "FG-27",
+      "modul": "Bildirim Sistemi",
+      "aciklama": "Gorevin durumu degistiginde ilgili kullanicilar bildirim almalidir.",
+      "kaynak": "v1.0 belgesi",
+      "durum": "kapsam_disi",
+      "dayanak": "NotificationType icinde durum degisikligi yok (yalnizca atama kabul/ret)"
+    },
+    {
+      "id": "FG-28",
+      "modul": "Dashboard",
+      "aciklama": "Kullanicilar genel proje durumlarini, son gorevleri ve yaklasan teslim tarihlerini merkezi panoda goruntuleyebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/dashboard"
+    },
+    {
+      "id": "FG-29",
+      "modul": "Sohbet",
+      "aciklama": "Kullanicilar proje icinde genel sohbet kanali uzerinden anlik mesajlasabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Proje ici genel sohbet/mesajlasma uc noktasi bulunmamaktadir."
+    },
+    {
+      "id": "FG-30",
+      "modul": "Yapay Zeka",
+      "aciklama": "Yapay zeka asistani yuklenen dokumanlari analiz ederek otomatik gorev onerileri sunabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Yapay zeka servis entegrasyonu ve dokuman analiz uclari bulunmamaktadir."
+    },
+    {
+      "id": "FG-31",
+      "modul": "Yapay Zeka",
+      "aciklama": "Yapay zeka asistani toplanti notlarindan otomatik gorevler olusturabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Toplanti notu ve AI gorev cikarma servisi bulunmamaktadir."
+    },
+    {
+      "id": "FG-32",
+      "modul": "Yapay Zeka",
+      "aciklama": "Kullanicilar dogal dil ile yapay zekaya proje hakkinda soru sorup cevap alabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Soru-cevap (Q&A) AI servisi kodda yer almamaktadir."
+    },
+    {
+      "id": "FG-33",
+      "modul": "Yapay Zeka",
+      "aciklama": "Yapay zeka proje ozeti ve haftalik ilerleme raporu olusturabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Yapay zeka servisi ve rapor uc noktasi yok"
+    },
+    {
+      "id": "FG-34",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisi genel sistem istatistiklerini (kullanici, takim, proje, gorev sayilari) goruntuleyebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/admin/stats"
+    },
+    {
+      "id": "FG-35",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisi sistemdeki kullanicilari arayabilmeli ve listeleyebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/admin/users"
+    },
+    {
+      "id": "FG-36",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisi istenen kullanicilari engelleyebilmeli (block) ve engellerini kaldirabilmelidir (unblock).",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "PUT /api/admin/users/{userId}/block ve PUT /api/admin/users/{userId}/unblock"
+    },
+    {
+      "id": "FG-37",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisi kullanicilarin sistem rollerini degistirebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "PUT /api/admin/users/{userId}/role"
+    },
+    {
+      "id": "FG-38",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisi sistemdeki tum takimlarin genel bakis listesini goruntuleyebilmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "GET /api/admin/teams"
+    },
+    {
+      "id": "FG-39",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisinin kendi hesabini engellemesi engellenmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "AdminService#blockUser"
+    },
+    {
+      "id": "FG-40",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistemde tek kalan son yoneticinin rolu USER olarak degistirilememelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "AdminService#updateRole"
+    },
+    {
+      "id": "FG-41",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Sistem yoneticisinin kendi yonetici rolunu kaldirmasi engellenmelidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "AdminService#updateRole"
+    },
+    {
+      "id": "FG-42",
+      "modul": "Sistem Yonetimi",
+      "aciklama": "Engellenen kullanici giris yapamamali ve mevcut oturumu gecersiz olmalidir.",
+      "kaynak": "uygulama (belgede yok)",
+      "durum": "uygulandi",
+      "dayanak": "JwtAuthenticationFilter, UserService#login"
+    },
+    {
+      "id": "FG-43",
+      "modul": "Guvenlik",
+      "aciklama": "Giris yapmamis ve yetkisiz kullanicilar baskasinin verisine erisememelidir.",
+      "kaynak": "her ikisi",
+      "durum": "uygulandi",
+      "dayanak": "SecurityConfig, servislerdeki uyelik/sahiplik denetimleri"
+    },
+    {
+      "id": "FG-44",
+      "modul": "Takvim",
+      "aciklama": "Gorev teslim tarihleri ve proje tarihleri takvim ya da zaman cizelgesi gorunumunde izlenebilmelidir.",
+      "kaynak": "her ikisi",
+      "durum": "kapsam_disi",
+      "dayanak": "frontend/src/pages altinda takvim/timeline sayfasi yok"
+    },
+    {
+      "id": "FG-45",
+      "modul": "Takvim",
+      "aciklama": "Kullanicilar toplanti planlayabilmelidir.",
+      "kaynak": "8 sayfalik belge",
+      "durum": "kapsam_disi",
+      "dayanak": "Toplanti uc noktasi ya da sayfasi yok"
+    }
+  ]
+}
