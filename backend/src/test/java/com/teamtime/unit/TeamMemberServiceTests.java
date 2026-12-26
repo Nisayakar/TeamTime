@@ -1,17 +1,12 @@
 package com.teamtime.unit;
 
-import com.teamtime.dto.AddTeamMemberRequest;
 import com.teamtime.dto.TeamMemberResponse;
 import com.teamtime.entity.Team;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.User;
 import com.teamtime.exception.ConflictException;
 import com.teamtime.exception.ResourceNotFoundException;
-import com.teamtime.entity.TeamInvitationStatus;
-import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
-import com.teamtime.repository.TeamRepository;
-import com.teamtime.repository.UserRepository;
 import com.teamtime.service.NotificationService;
 import com.teamtime.service.TaskService;
 import com.teamtime.service.TeamMemberService;
@@ -48,229 +43,13 @@ class TeamMemberServiceTests {
     private TeamMemberRepository uyeDeposu;
 
     @Mock
-    private TeamRepository takimDeposu;
-
-    @Mock
-    private UserRepository kullaniciDeposu;
-
-    @Mock
     private NotificationService bildirimServisi;
 
     @Mock
     private TaskService gorevServisi;
 
-    @Mock
-    private TeamInvitationRepository davetDeposu;
-
     @InjectMocks
     private TeamMemberService uyeServisi;
-
-    @Test
-    @DisplayName("addMember: takım bulunamazsa hata fırlatır")
-    void olmayanTakimaUyeEklenemez() {
-        // Hazırla
-        when(takimDeposu.findById(TAKIM_ID)).thenReturn(Optional.empty());
-
-        // Çalıştır
-        assertThrows(ResourceNotFoundException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: takım üyesi olmayan ekleyemez")
-    void uyeOlmayanEkleyemez() {
-        // Hazırla
-        takimHazirla();
-        uyeDegilHazirla(KULLANICI_ID);
-
-        // Çalıştır
-        assertThrows(AccessDeniedException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: MEMBER üye ekleyemez")
-    void normalUyeEkleyemez() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "MEMBER");
-
-        // Çalıştır
-        assertThrows(AccessDeniedException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: kullanıcı bulunamazsa hata fırlatır")
-    void olmayanKullaniciEklenemez() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        when(kullaniciDeposu.findById(HEDEF_ID)).thenReturn(Optional.empty());
-
-        // Çalıştır
-        assertThrows(ResourceNotFoundException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: zaten takımda olan tekrar eklenemez")
-    void zatenUyeOlanEklenemez() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        kullaniciHazirla();
-        uyelikHazirla(HEDEF_ID, "MEMBER");
-
-        // Çalıştır
-        assertThrows(ConflictException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: OWNER rolü ekleme isteğiyle atanamaz")
-    void sahipRoluAtanamaz() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-
-        // Çalıştır
-        assertThrows(ConflictException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "OWNER"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: ADMIN, ADMIN rolüyle üye ekleyemez")
-    void yoneticiYoneticiAtayamaz() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "ADMIN");
-        kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-
-        // Çalıştır
-        assertThrows(AccessDeniedException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "ADMIN"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: geçersiz rol reddedilir")
-    void gecersizRolReddedilir() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-
-        // Çalıştır
-        assertThrows(IllegalArgumentException.class,
-                () -> uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "PATRON"), KULLANICI_ID));
-
-        // Kontrol et
-        verify(uyeDeposu, never()).save(any());
-        verify(uyeDeposu, never()).delete(any(TeamMember.class));
-        verifyNoInteractions(bildirimServisi, gorevServisi);
-    }
-
-    @Test
-    @DisplayName("addMember: OWNER, ADMIN rolüyle üye ekler ve bildirim gönderilir")
-    void sahipYoneticiEkler() {
-        // Hazırla
-        Team takim = takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        User hedef = kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-        kayitHazirla();
-
-        // Çalıştır
-        TeamMemberResponse yanit = uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "ADMIN"), KULLANICI_ID);
-
-        // Kontrol et
-        assertEquals("ADMIN", yanit.getRole());
-        assertEquals(HEDEF_ID, yanit.getUserId());
-        assertNull(yanit.getUserEmail());
-        verify(uyeDeposu).save(any(TeamMember.class));
-        verify(bildirimServisi).notifyTeamMemberAdded(hedef, takim, "ADMIN");
-    }
-
-    @Test
-    @DisplayName("addMember: OWNER, MEMBER rolüyle üye ekler ve bildirim gönderilir")
-    void sahipUyeEkler() {
-        // Hazırla
-        Team takim = takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        User hedef = kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-        kayitHazirla();
-
-        // Çalıştır
-        TeamMemberResponse yanit = uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
-
-        // Kontrol et
-        assertEquals("MEMBER", yanit.getRole());
-        assertEquals(HEDEF_ID, yanit.getUserId());
-        assertNull(yanit.getUserEmail());
-        verify(uyeDeposu).save(any(TeamMember.class));
-        verify(bildirimServisi).notifyTeamMemberAdded(hedef, takim, "MEMBER");
-    }
-
-    @Test
-    @DisplayName("addMember: ADMIN, MEMBER rolüyle üye ekler ve bildirim gönderilir")
-    void yoneticiUyeEkler() {
-        // Hazırla
-        Team takim = takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "ADMIN");
-        User hedef = kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-        kayitHazirla();
-
-        // Çalıştır
-        TeamMemberResponse yanit = uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
-
-        // Kontrol et
-        assertEquals("MEMBER", yanit.getRole());
-        assertEquals(HEDEF_ID, yanit.getUserId());
-        assertNull(yanit.getUserEmail());
-        verify(uyeDeposu).save(any(TeamMember.class));
-        verify(bildirimServisi).notifyTeamMemberAdded(hedef, takim, "MEMBER");
-    }
 
     @Test
     @DisplayName("removeMember: takım üyesi olmayan çıkaramaz")
@@ -917,43 +696,6 @@ class TeamMemberServiceTests {
     }
 
 
-    @Test
-    @DisplayName("addMember: bekleyen davet silinir ve davet bildirimi temizlenir")
-    void dogrudanEklemeBekleyenDavetiSiler() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-        kayitHazirla();
-        when(davetDeposu.deleteByTeamIdAndInvitedUserIdAndStatus(TAKIM_ID, HEDEF_ID, TeamInvitationStatus.PENDING))
-                .thenReturn(1L);
-
-        // Çalıştır
-        uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
-
-        // Kontrol et
-        verify(davetDeposu).deleteByTeamIdAndInvitedUserIdAndStatus(TAKIM_ID, HEDEF_ID, TeamInvitationStatus.PENDING);
-        verify(bildirimServisi).cleanupPendingInvitationNotification(HEDEF_ID, TAKIM_ID);
-    }
-
-    @Test
-    @DisplayName("addMember: bekleyen davet yoksa bildirim temizliği yapılmaz")
-    void bekleyenDavetYoksaBildirimTemizlenmez() {
-        // Hazırla
-        takimHazirla();
-        uyelikHazirla(KULLANICI_ID, "OWNER");
-        kullaniciHazirla();
-        uyeDegilHazirla(HEDEF_ID);
-        kayitHazirla();
-
-        // Çalıştır
-        uyeServisi.addMember(TAKIM_ID, new AddTeamMemberRequest(HEDEF_ID, "MEMBER"), KULLANICI_ID);
-
-        // Kontrol et
-        verify(bildirimServisi, never()).cleanupPendingInvitationNotification(HEDEF_ID, TAKIM_ID);
-    }
-
     private User kullaniciOlustur(Long id) {
         User kullanici = new User();
         kullanici.setId(id);
@@ -983,18 +725,6 @@ class TeamMemberServiceTests {
 
     private void uyeDegilHazirla(Long kullaniciId) {
         when(uyeDeposu.findByTeamIdAndUserId(TAKIM_ID, kullaniciId)).thenReturn(Optional.empty());
-    }
-
-    private Team takimHazirla() {
-        Team takim = takimOlustur();
-        when(takimDeposu.findById(TAKIM_ID)).thenReturn(Optional.of(takim));
-        return takim;
-    }
-
-    private User kullaniciHazirla() {
-        User kullanici = kullaniciOlustur(HEDEF_ID);
-        when(kullaniciDeposu.findById(HEDEF_ID)).thenReturn(Optional.of(kullanici));
-        return kullanici;
     }
 
     private void kayitHazirla() {

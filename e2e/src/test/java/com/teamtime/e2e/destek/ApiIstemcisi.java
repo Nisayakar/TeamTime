@@ -44,10 +44,22 @@ public class ApiIstemcisi {
         return yanit.path("id").asLong();
     }
 
-    /** Kullanıcıyı doğrudan üye yapar (davet akışı gerekmeyen ön koşullar için). rol: MEMBER veya ADMIN. */
-    public void uyeEkle(HazirKullanici yonetici, long takimId, HazirKullanici uye, String rol) {
-        gonder("POST", "/teams/" + takimId + "/members", yonetici.jeton(),
-                Map.of("userId", uye.id(), "role", rol));
+    /**
+     * Kullanıcıyı davet + kabul ile takıma katar (ön koşullar için). rol: MEMBER veya ADMIN;
+     * ADMIN için takım sahibi kabulden sonra yükseltir.
+     */
+    public void uyeEkle(HazirKullanici davetEden, long takimId, HazirKullanici uye, String rol) {
+        gonder("POST", "/team-invitations/team/" + takimId, davetEden.jeton(), Map.of("invitedUserId", uye.id()));
+        long davetId = -1;
+        for (JsonNode davet : gonder("GET", "/team-invitations", uye.jeton(), null)) {
+            if (davet.path("teamId").asLong() == takimId) {
+                davetId = davet.path("invitationId").asLong();
+            }
+        }
+        gonder("POST", "/team-invitations/" + davetId + "/accept", uye.jeton(), null);
+        if ("ADMIN".equals(rol)) {
+            gonder("PUT", "/teams/" + takimId + "/members/" + uye.id() + "/admin", davetEden.jeton(), null);
+        }
     }
 
     /** Kişisel proje için takimId null verilir. Tarihler yyyy-MM-dd. */

@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.TakimKatilimi;
 import com.teamtime.testsupport.IntegrationTest;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -22,6 +23,7 @@ import com.teamtime.entity.User;
 import com.teamtime.repository.NotificationRepository;
 import com.teamtime.repository.ProjectRepository;
 import com.teamtime.repository.TaskRepository;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
@@ -73,6 +75,9 @@ class NotificationTests {
     private TeamMemberRepository teamMemberRepository;
 
     @Autowired
+    private TeamInvitationRepository teamInvitationRepository;
+
+    @Autowired
     private ProjectRepository projectRepository;
 
     @Autowired
@@ -91,6 +96,7 @@ class NotificationTests {
         notificationRepository.deleteAll();
         taskRepository.deleteAll();
         projectRepository.deleteAll();
+        teamInvitationRepository.deleteAll();
         teamMemberRepository.deleteAll();
         teamRepository.deleteAll();
         userRepository.deleteAll();
@@ -153,22 +159,22 @@ class NotificationTests {
     }
 
     @Test
-    void userReceivesNotificationWhenAddedToTeam() throws Exception {
+    void userReceivesNotificationWhenInvitedToTeam() throws Exception {
         Long teamId = createTeam(owner, "Frontend Takımı");
 
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(get("/api/notifications")
                         .header(AUTHORIZATION, bearer(member)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].title").value("Takıma Eklendiniz"))
-                .andExpect(jsonPath("$.content[0].message").value("Frontend Takımı takımına Üye rolüyle eklendiniz."))
-                .andExpect(jsonPath("$.content[0].type").value("TEAM_MEMBER_ADDED"))
+                .andExpect(jsonPath("$.content[0].title").value("Takım daveti"))
+                .andExpect(jsonPath("$.content[0].message").value("Owner User, sizi Frontend Takımı takımına davet etti."))
+                .andExpect(jsonPath("$.content[0].type").value("TEAM_INVITATION"))
                 .andExpect(jsonPath("$.content[0].read").value(false))
                 .andExpect(jsonPath("$.content[0].relatedEntityId").value(teamId))
                 .andExpect(jsonPath("$.content[0].relatedEntityType").value("TEAM"))
-                .andExpect(jsonPath("$.content[0].targetPath").value("/teams/" + teamId));
+                .andExpect(jsonPath("$.content[0].targetPath").value("/teams/invitations"));
     }
 
     @Test
@@ -184,7 +190,7 @@ class NotificationTests {
     @Test
     void removedUserReceivesRemovalNotification() throws Exception {
         Long teamId = createTeam(owner, "Removal Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/{userId}", teamId, member.getId())
                         .header(AUTHORIZATION, bearer(owner)))
@@ -204,8 +210,8 @@ class NotificationTests {
     @Test
     void teamProjectCreationNotifiesOtherTeamMembersButNotCreator() throws Exception {
         Long teamId = createTeam(owner, "Project Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         Long projectId = createTeamProject(owner, teamId, "Launch Project");
 
@@ -225,14 +231,14 @@ class NotificationTests {
         mockMvc.perform(get("/api/notifications")
                 .header(AUTHORIZATION, bearer(owner)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(0)));
+                .andExpect(jsonPath("$.content[?(@.type == 'TEAM_PROJECT_CREATED')]", hasSize(0)));
     }
 
     @Test
     void teamTaskCreationNotifiesOtherMembers() throws Exception {
         Long teamId = createTeam(owner, "Task Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         Long projectId = createTeamProject(owner, teamId, "Task Project");
 
         Long taskId = createTask(admin, projectId, "Review Task");
@@ -267,8 +273,8 @@ class NotificationTests {
     void userListsOnlyTheirNotifications() throws Exception {
         Long ownerTeamId = createTeam(owner, "Owner Team");
         Long outsiderTeamId = createTeam(outsider, "Outsider Team");
-        addMember(owner, ownerTeamId, member.getId(), TeamRole.MEMBER);
-        addMember(outsider, outsiderTeamId, admin.getId(), TeamRole.MEMBER);
+        addMember(owner, ownerTeamId, member, TeamRole.MEMBER);
+        addMember(outsider, outsiderTeamId, admin, TeamRole.MEMBER);
 
         mockMvc.perform(get("/api/notifications")
                 .header(AUTHORIZATION, bearer(member)))
@@ -280,7 +286,7 @@ class NotificationTests {
     @Test
     void unreadCountIsCorrect() throws Exception {
         Long teamId = createTeam(owner, "Unread Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(get("/api/notifications/unread-count")
                         .header(AUTHORIZATION, bearer(member)))
@@ -373,7 +379,7 @@ class NotificationTests {
     @Test
     void userMarksOwnNotificationAsRead() throws Exception {
         Long teamId = createTeam(owner, "Read Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         Long notificationId = firstNotificationId(member);
 
         mockMvc.perform(put("/api/notifications/{id}/read", notificationId)
@@ -390,7 +396,7 @@ class NotificationTests {
     @Test
     void userCannotMarkAnotherUsersNotificationAsRead() throws Exception {
         Long teamId = createTeam(owner, "Private Notification Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         Long notificationId = firstNotificationId(member);
 
         mockMvc.perform(put("/api/notifications/{id}/read", notificationId)
@@ -402,8 +408,8 @@ class NotificationTests {
     @Test
     void markAllReadAffectsOnlyCurrentUserNotifications() throws Exception {
         Long teamId = createTeam(owner, "Read All Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
-        addMember(owner, teamId, admin.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.MEMBER);
 
         mockMvc.perform(put("/api/notifications/read-all")
                         .header(AUTHORIZATION, bearer(member)))
@@ -423,8 +429,8 @@ class NotificationTests {
     @Test
     void clearAllNotificationsDeletesOnlyCurrentUsersNotifications() throws Exception {
         Long teamId = createTeam(owner, "Clear Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
-        addMember(owner, teamId, admin.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.MEMBER);
 
         mockMvc.perform(delete("/api/notifications")
                         .header(AUTHORIZATION, bearer(member)))
@@ -463,17 +469,8 @@ class NotificationTests {
         return json.get("id").asLong();
     }
 
-    private void addMember(User actor, Long teamId, Long userId, TeamRole role) throws Exception {
-        mockMvc.perform(post("/api/teams/{teamId}/members", teamId)
-                        .header(AUTHORIZATION, bearer(actor))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": %d,
-                                  "role": "%s"
-                                }
-                                """.formatted(userId, role.name())))
-                .andExpect(status().isOk());
+    private void addMember(User actor, Long teamId, User invitee, TeamRole role) throws Exception {
+        TakimKatilimi.katil(mockMvc, jwtService, actor, teamId, invitee, role);
     }
 
     private Long createPersonalProject(User actor, String name) throws Exception {

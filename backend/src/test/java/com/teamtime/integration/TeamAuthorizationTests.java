@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.TakimKatilimi;
 import com.teamtime.testsupport.IntegrationTest;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -24,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamtime.entity.TeamMember;
 import com.teamtime.entity.TeamRole;
 import com.teamtime.entity.User;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
@@ -63,6 +65,9 @@ class TeamAuthorizationTests {
     private TeamMemberRepository teamMemberRepository;
 
     @Autowired
+    private TeamInvitationRepository teamInvitationRepository;
+
+    @Autowired
     private NotificationRepository notificationRepository;
 
     private User owner;
@@ -73,6 +78,7 @@ class TeamAuthorizationTests {
     @BeforeEach
     void setUp() {
         notificationRepository.deleteAll();
+        teamInvitationRepository.deleteAll();
         teamMemberRepository.deleteAll();
         teamRepository.deleteAll();
         userRepository.deleteAll();
@@ -109,7 +115,7 @@ class TeamAuthorizationTests {
         createTeam(owner, "Owner Team");
         Long sharedTeamId = createTeam(outsider, "Shared Team");
         createTeam(outsider, "Outsider Team");
-        addMember(outsider, sharedTeamId, owner.getId(), TeamRole.MEMBER);
+        addMember(outsider, sharedTeamId, owner, TeamRole.MEMBER);
 
         mockMvc.perform(get("/api/dashboard")
                         .header(AUTHORIZATION, bearer(owner)))
@@ -130,7 +136,7 @@ class TeamAuthorizationTests {
     @Test
     void teamMemberResponseIncludesEmailOnlyForTeamMembers() throws Exception {
         Long teamId = createTeam(owner, "Visible Email Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(get("/api/teams/{teamId}/members", teamId)
                         .header(AUTHORIZATION, bearer(member)))
@@ -148,7 +154,7 @@ class TeamAuthorizationTests {
     @Test
     void memberCannotUpdateOrDeleteTeam() throws Exception {
         Long teamId = createTeam(owner, "Managed Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(put("/api/teams/{teamId}", teamId)
                         .header(AUTHORIZATION, bearer(member))
@@ -167,23 +173,21 @@ class TeamAuthorizationTests {
     }
 
     @Test
-    void adminCanAddMember() throws Exception {
+    void adminCanAddMemberByInvitation() throws Exception {
         Long teamId = createTeam(owner, "Admin Managed Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
 
-        mockMvc.perform(post("/api/teams/{teamId}/members", teamId)
-                        .header(AUTHORIZATION, bearer(admin))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(addMemberJson(member.getId(), TeamRole.MEMBER)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value(TeamRole.MEMBER.name()));
+        addMember(admin, teamId, member, TeamRole.MEMBER);
+
+        TeamMember membership = teamMemberRepository.findByTeamIdAndUserId(teamId, member.getId()).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(membership.getRole()).isEqualTo(TeamRole.MEMBER.name());
     }
 
     @Test
     void onlyOwnerCanTransferOwnershipToExistingMember() throws Exception {
         Long teamId = createTeam(owner, "Transfer Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(put("/api/teams/{teamId}/members/{userId}/owner", teamId, member.getId())
                         .header(AUTHORIZATION, bearer(admin)))
@@ -223,7 +227,7 @@ class TeamAuthorizationTests {
     @Test
     void membersAndAdminsCanLeaveButOwnerMustTransferFirst() throws Exception {
         Long memberLeaveTeamId = createTeam(owner, "Member Leave Team");
-        addMember(owner, memberLeaveTeamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, memberLeaveTeamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/me", memberLeaveTeamId)
                         .header(AUTHORIZATION, bearer(member)))
@@ -234,7 +238,7 @@ class TeamAuthorizationTests {
                 .isEmpty();
 
         Long adminLeaveTeamId = createTeam(owner, "Admin Leave Team");
-        addMember(owner, adminLeaveTeamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, adminLeaveTeamId, admin, TeamRole.ADMIN);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/me", adminLeaveTeamId)
                         .header(AUTHORIZATION, bearer(admin)))
@@ -245,7 +249,7 @@ class TeamAuthorizationTests {
                 .isEmpty();
 
         Long ownerLeaveTeamId = createTeam(owner, "Owner Leave Team");
-        addMember(owner, ownerLeaveTeamId, member.getId(), TeamRole.ADMIN);
+        addMember(owner, ownerLeaveTeamId, member, TeamRole.ADMIN);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/me", ownerLeaveTeamId)
                         .header(AUTHORIZATION, bearer(owner)))
@@ -269,7 +273,7 @@ class TeamAuthorizationTests {
     @Test
     void leaveEndpointDoesNotAcceptAnotherUserId() throws Exception {
         Long teamId = createTeam(owner, "Leave Safety Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/{userId}", teamId, owner.getId())
                         .header(AUTHORIZATION, bearer(member)))
@@ -283,7 +287,7 @@ class TeamAuthorizationTests {
     @Test
     void adminCannotRemoveOwner() throws Exception {
         Long teamId = createTeam(owner, "Protected Owner Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
 
         mockMvc.perform(delete("/api/teams/{teamId}/members/{userId}", teamId, owner.getId())
                         .header(AUTHORIZATION, bearer(admin)))
@@ -294,7 +298,7 @@ class TeamAuthorizationTests {
     @Test
     void onlyOwnerCanDeleteTeam() throws Exception {
         Long teamId = createTeam(owner, "Owner Delete Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
 
         mockMvc.perform(delete("/api/teams/{teamId}", teamId)
                         .header(AUTHORIZATION, bearer(admin)))
@@ -306,16 +310,21 @@ class TeamAuthorizationTests {
     }
 
     @Test
-    void duplicateMemberReturnsConflict() throws Exception {
+    void invitingExistingMemberCreatesNoInvitationOrSecondMembership() throws Exception {
         Long teamId = createTeam(owner, "Duplicate Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
-        mockMvc.perform(post("/api/teams/{teamId}/members", teamId)
+        mockMvc.perform(post("/api/team-invitations/team/{teamId}", teamId)
                         .header(AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(addMemberJson(member.getId(), TeamRole.MEMBER)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409));
+                        .content("{\"invitedUserId\": %d}".formatted(member.getId())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/team-invitations")
+                        .header(AUTHORIZATION, bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        org.assertj.core.api.Assertions.assertThat(teamMemberRepository.findByTeamId(teamId)).hasSize(2);
     }
 
     @Test
@@ -331,7 +340,7 @@ class TeamAuthorizationTests {
     @Test
     void ownerCanPromoteMemberToAdmin() throws Exception {
         Long teamId = createTeam(owner, "Promotion Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(put("/api/teams/{teamId}/members/{userId}/admin", teamId, member.getId())
                         .header(AUTHORIZATION, bearer(owner)))
@@ -345,8 +354,8 @@ class TeamAuthorizationTests {
     @Test
     void memberCannotPromoteOrTransferOwnership() throws Exception {
         Long teamId = createTeam(owner, "Mischief Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
-        addMember(owner, teamId, outsider.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
+        addMember(owner, teamId, outsider, TeamRole.MEMBER);
 
         mockMvc.perform(put("/api/teams/{teamId}/members/{userId}/admin", teamId, outsider.getId())
                         .header(AUTHORIZATION, bearer(member)))
@@ -360,7 +369,7 @@ class TeamAuthorizationTests {
     @Test
     void ownerCanTransferOwnershipAndBecomesAdmin() throws Exception {
         Long teamId = createTeam(owner, "Transfer Team");
-        addMember(owner, teamId, member.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.ADMIN);
 
         mockMvc.perform(put("/api/teams/{teamId}/members/{userId}/owner", teamId, member.getId())
                         .header(AUTHORIZATION, bearer(owner)))
@@ -378,8 +387,8 @@ class TeamAuthorizationTests {
     @Test
     void roleManagementRulesAndRestrictions() throws Exception {
         Long teamId = createTeam(owner, "Role Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         // 1. OWNER can promote MEMBER -> ADMIN
         mockMvc.perform(put("/api/teams/{teamId}/members/{userId}/admin", teamId, member.getId())
@@ -436,21 +445,8 @@ class TeamAuthorizationTests {
         return json.get("id").asLong();
     }
 
-    private void addMember(User actor, Long teamId, Long userId, TeamRole role) throws Exception {
-        mockMvc.perform(post("/api/teams/{teamId}/members", teamId)
-                        .header(AUTHORIZATION, bearer(actor))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(addMemberJson(userId, role)))
-                .andExpect(status().isOk());
-    }
-
-    private String addMemberJson(Long userId, TeamRole role) {
-        return """
-                {
-                  "userId": %d,
-                  "role": "%s"
-                }
-                """.formatted(userId, role.name());
+    private void addMember(User actor, Long teamId, User invitee, TeamRole role) throws Exception {
+        TakimKatilimi.katil(mockMvc, jwtService, actor, teamId, invitee, role);
     }
 
     private long ownerCount(Long teamId) {

@@ -201,26 +201,11 @@ describe("team role permissions", () => {
 });
 
 function teamFetchMock(currentRole: "OWNER" | "ADMIN" | "MEMBER", options: { ownerLeaveConflict?: boolean } = {}) {
-    let addedMember = false;
-
     return vi.fn<typeof fetch>((input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
 
         if (url.includes("/users/search")) {
             return Promise.resolve(mockJsonResponse([{ id: 9, name: "Zeynep", surname: "Admin" }]));
-        }
-
-        if (url.includes("/teams/1/members") && init?.method === "POST") {
-            addedMember = true;
-            return Promise.resolve(mockJsonResponse({
-                id: 4,
-                userId: 9,
-                userName: "Zeynep Admin",
-                teamId: 1,
-                teamName: "Platform",
-                role: JSON.parse(String(init.body)).role,
-                joinedDate: "2026-08-03T10:00:00"
-            }));
         }
 
         if (url.includes("/teams/1/members/3/owner") && init?.method === "PUT") {
@@ -242,11 +227,7 @@ function teamFetchMock(currentRole: "OWNER" | "ADMIN" | "MEMBER", options: { own
         }
 
         if (url.includes("/teams/1/members")) {
-            const members = addedMember
-                ? [...membersForRole(currentRole), member(9, "Zeynep Admin", "ADMIN")]
-                : membersForRole(currentRole);
-
-            return Promise.resolve(mockJsonResponse(members));
+            return Promise.resolve(mockJsonResponse(membersForRole(currentRole)));
         }
 
         if (url.includes("/team-invitations/team/1") || url.includes("/teams/1/invitations")) {

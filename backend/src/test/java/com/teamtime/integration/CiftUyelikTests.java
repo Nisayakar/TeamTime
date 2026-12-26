@@ -3,7 +3,6 @@ package com.teamtime.integration;
 import com.teamtime.testsupport.IntegrationTest;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -71,8 +70,8 @@ class CiftUyelikTests {
     private JavaMailSender postaGonderici;
 
     @Test
-    @DisplayName("Bekleyen daveti varken doğrudan eklenen kullanıcı daveti kabul edince ikinci üyelik oluşmaz")
-    void bekleyenDavetVeDogrudanEklemeTekUyelikOlusturur() throws Exception {
+    @DisplayName("Bekleyen daveti olan kullanıcı yeniden davet edilip daveti iki kez kabul edince ikinci üyelik oluşmaz")
+    void tekrarDavetVeTekrarKabulTekUyelikOlusturur() throws Exception {
         // Hazırla
         User sahip = kullaniciOlustur();
         User davetli = kullaniciOlustur();
@@ -82,17 +81,16 @@ class CiftUyelikTests {
         Long takimId = takim.getId();
         uyeDeposu.save(new TeamMember(null, sahip, takim, "OWNER", LocalDateTime.now()));
 
-        assertEquals(2, gonder(sahip, "/api/team-invitations/team/" + takimId,
-                Map.of("invitedUserId", davetli.getId())) / 100);
-        Long davetId = davetDeposu.findByInvitedUserIdAndStatus(davetli.getId(), TeamInvitationStatus.PENDING)
-                .get(0).getId();
-
-        int eklemeDurumu = gonder(sahip, "/api/teams/" + takimId + "/members",
-                Map.of("userId", davetli.getId(), "role", "MEMBER"));
-        assertTrue(eklemeDurumu == 200 || eklemeDurumu == 409, "Ekleme beklenmeyen durum döndü: " + eklemeDurumu);
+        String davetAdresi = "/api/team-invitations/team/" + takimId;
+        assertEquals(200, gonder(sahip, davetAdresi, Map.of("invitedUserId", davetli.getId())));
+        assertEquals(200, gonder(sahip, davetAdresi, Map.of("invitedUserId", davetli.getId())));
+        var bekleyenler = davetDeposu.findByInvitedUserIdAndStatus(davetli.getId(), TeamInvitationStatus.PENDING);
+        assertEquals(1, bekleyenler.size(), "İkinci davet yeni kayıt açmamalı");
+        String kabulAdresi = "/api/team-invitations/" + bekleyenler.get(0).getId() + "/accept";
 
         // Çalıştır
-        int kabulDurumu = gonder(davetli, "/api/team-invitations/" + davetId + "/accept", Map.of());
+        int ilkKabul = gonder(davetli, kabulAdresi, Map.of());
+        int ikinciKabul = gonder(davetli, kabulAdresi, Map.of());
 
         // Kontrol et
         long uyelikSayisi = uyeDeposu.findByTeamId(takimId).stream()
@@ -103,7 +101,8 @@ class CiftUyelikTests {
                 .andReturn();
 
         assertAll(
-                () -> assertTrue(kabulDurumu < 500, "Kabul isteği sunucu hatası vermemeli: " + kabulDurumu),
+                () -> assertEquals(200, ilkKabul),
+                () -> assertEquals(409, ikinciKabul, "Cevaplanmış davet yeniden kabul edilememeli"),
                 () -> assertEquals(1, uyelikSayisi, "Kullanıcının tek üyelik kaydı olmalı"),
                 () -> assertEquals(200, liste.getResponse().getStatus(),
                         "Kullanıcı takım üyelerini listeleyebilmeli: " + liste.getResponse().getContentAsString()));

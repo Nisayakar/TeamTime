@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -305,6 +306,27 @@ class TakimDavetUcNoktaTests {
                 () -> assertEquals(403, durum(yabanciSonucu)),
                 () -> assertEquals(401, durum(tokensizSonuc)),
                 () -> assertEquals(404, durum(olmayanTakim)));
+    }
+
+    // ---------------- kaldırılan doğrudan üye ekleme ----------------
+
+    @Test
+    @DisplayName("Kaldırılan POST /api/teams/{teamId}/members ucu 405 döner ve kimseyi takıma eklemez")
+    void dogrudanUyeEklemeUcuYok() throws Exception {
+        // Hazırla
+        User sahip = kullaniciOlustur();
+        User hedef = kullaniciOlustur();
+        Team takim = takimOlustur(sahip);
+
+        // Çalıştır
+        MvcResult sonuc = gonder(sahip, post("/api/teams/{teamId}/members", takim.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\": %d, \"role\": \"MEMBER\"}".formatted(hedef.getId())));
+
+        // Kontrol et
+        assertAll(
+                () -> assertEquals(405, durum(sonuc)),
+                () -> assertTrue(uyeDeposu.findByTeamIdAndUserId(takim.getId(), hedef.getId()).isEmpty()));
     }
 
     // ---------------- yardımcılar ----------------

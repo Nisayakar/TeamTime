@@ -1,5 +1,6 @@
 package com.teamtime.integration;
 
+import com.teamtime.testsupport.TakimKatilimi;
 import com.teamtime.testsupport.IntegrationTest;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -18,6 +19,7 @@ import com.teamtime.entity.TeamRole;
 import com.teamtime.entity.User;
 import com.teamtime.repository.ProjectRepository;
 import com.teamtime.repository.TaskRepository;
+import com.teamtime.repository.TeamInvitationRepository;
 import com.teamtime.repository.TeamMemberRepository;
 import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
@@ -66,6 +68,9 @@ class ProjectTeamAuthorizationTests {
     private TeamMemberRepository teamMemberRepository;
 
     @Autowired
+    private TeamInvitationRepository teamInvitationRepository;
+
+    @Autowired
     private ProjectRepository projectRepository;
 
     @Autowired
@@ -84,6 +89,7 @@ class ProjectTeamAuthorizationTests {
         notificationRepository.deleteAll();
         taskRepository.deleteAll();
         projectRepository.deleteAll();
+        teamInvitationRepository.deleteAll();
         teamMemberRepository.deleteAll();
         teamRepository.deleteAll();
         userRepository.deleteAll();
@@ -114,7 +120,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void ownerAndAdminCanCreateTeamProjects() throws Exception {
         Long teamId = createTeam(owner, "Delivery Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
 
         Long ownerProjectId = createTeamProject(owner, teamId, "Owner Team Project");
         Long adminProjectId = createTeamProject(admin, teamId, "Admin Team Project");
@@ -175,7 +181,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void memberCannotCreateTeamProjectAndNonMemberCannot() throws Exception {
         Long teamId = createTeam(owner, "Restricted Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
 
         mockMvc.perform(post("/api/projects")
                         .header(AUTHORIZATION, bearer(member))
@@ -193,7 +199,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void teamMemberCanViewButCannotUpdateOrDeleteTeamProject() throws Exception {
         Long teamId = createTeam(owner, "Viewer Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         Long projectId = createTeamProject(owner, teamId, "Shared Project");
 
         mockMvc.perform(get("/api/projects/{id}", projectId)
@@ -219,7 +225,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void ownerAndAdminCanUpdateAndDeleteTeamProject() throws Exception {
         Long teamId = createTeam(owner, "Manager Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
         Long projectForAdmin = createTeamProject(owner, teamId, "Admin Editable");
         Long projectForOwner = createTeamProject(admin, teamId, "Owner Deletable");
 
@@ -241,7 +247,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void adminCannotDeleteTeamProject() throws Exception {
         Long teamId = createTeam(owner, "Admin Delete Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
         Long projectId = createTeamProject(owner, teamId, "Admin Delete Target");
 
         mockMvc.perform(delete("/api/projects/{id}", projectId)
@@ -262,8 +268,8 @@ class ProjectTeamAuthorizationTests {
     @Test
     void taskAuthorizationFollowsTeamRoles() throws Exception {
         Long teamId = createTeam(owner, "Task Team");
-        addMember(owner, teamId, admin.getId(), TeamRole.ADMIN);
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, admin, TeamRole.ADMIN);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         Long projectId = createTeamProject(owner, teamId, "Task Project");
         Long taskId = createTask(owner, projectId);
 
@@ -303,7 +309,7 @@ class ProjectTeamAuthorizationTests {
     @Test
     void projectListReturnsPersonalAndJoinedTeamProjectsWithoutDuplicates() throws Exception {
         Long teamId = createTeam(owner, "List Team");
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         createPersonalProject(member, "Member Personal");
         createTeamProject(owner, teamId, "Joined Team Project");
 
@@ -330,17 +336,8 @@ class ProjectTeamAuthorizationTests {
         return json.get("id").asLong();
     }
 
-    private void addMember(User actor, Long teamId, Long userId, TeamRole role) throws Exception {
-        mockMvc.perform(post("/api/teams/{teamId}/members", teamId)
-                        .header(AUTHORIZATION, bearer(actor))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": %d,
-                                  "role": "%s"
-                                }
-                                """.formatted(userId, role.name())))
-                .andExpect(status().isOk());
+    private void addMember(User actor, Long teamId, User invitee, TeamRole role) throws Exception {
+        TakimKatilimi.katil(mockMvc, jwtService, actor, teamId, invitee, role);
     }
 
     private Long createPersonalProject(User actor, String name) throws Exception {
@@ -409,7 +406,7 @@ class ProjectTeamAuthorizationTests {
         // 1. Create a Team
         Long teamId = createTeam(owner, "Cleanup Team");
         // 2. Add member to the Team
-        addMember(owner, teamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, teamId, member, TeamRole.MEMBER);
         
         // 3. Create a Project for the Team
         Long projectId = createTeamProject(owner, teamId, "Cleanup Project");
@@ -452,7 +449,7 @@ class ProjectTeamAuthorizationTests {
 
         // Create tasks in another team/project for the same member to verify isolation
         Long otherTeamId = createTeam(owner, "Other Team");
-        addMember(owner, otherTeamId, member.getId(), TeamRole.MEMBER);
+        addMember(owner, otherTeamId, member, TeamRole.MEMBER);
         Long otherProjectId = createTeamProject(owner, otherTeamId, "Other Project");
         Long otherTaskId = createTask(owner, otherProjectId);
         mockMvc.perform(put("/api/tasks/{id}/assignee", otherTaskId)
