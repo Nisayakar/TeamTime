@@ -189,10 +189,6 @@ public class ProjectService {
         requireTeamProjectManager(project.getTeam().getId(), userId);
     }
 
-    private void requireTeamProjectMember(Long teamId, Long userId) {
-        getMembershipRole(teamId, userId); // Throws AccessDeniedException if not a member
-    }
-
     private void requireTeamProjectManager(Long teamId, Long userId) {
         TeamRole role = getMembershipRole(teamId, userId);
 
