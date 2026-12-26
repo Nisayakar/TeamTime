@@ -71,7 +71,7 @@ class GitVeKararTests {
     @Test
     void katiModYalnizcaSeciliKurallaraBakar() {
         KapiKurallari kapi = new KapiKurallari();
-        var kurallar = kapi.degerlendir(new KapiGirdisi(List.of("x"), List.of(), null, List.of(), null));
+        var kurallar = kapi.degerlendir(new KapiGirdisi(List.of("x"), List.of(), null, List.of(), null, null));
         assertEquals(Kural.Sonuc.KALDI, kurallar.get(0).sonuc());
         assertEquals(Kural.Sonuc.UYGULANAMADI, kurallar.get(2).sonuc());
         assertEquals(0, kapi.cikisKodu(kurallar, false, Set.of()));

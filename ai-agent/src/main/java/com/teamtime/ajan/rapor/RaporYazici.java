@@ -70,6 +70,8 @@ public final class RaporYazici {
         }
         b.add(tablo("LLM risk ve test senaryosu onerileri", not.toString(),
                 List.of("Metot", "Risk", "Gerekce", "Senaryolar"), yorumlar));
+        b.addAll(EkBolumler.gereksinim(v.gereksinim()));
+        b.addAll(EkBolumler.kesif(v.kesif()));
         List<List<String>> ihlaller = new ArrayList<>();
         v.kurallar().forEach(k -> k.ihlaller().forEach(i -> ihlaller.add(List.of(k.kod(), i))));
         b.add(tablo("Kural ihlalleri (ayrinti)", "", List.of("Kural", "Ihlal"), ihlaller));

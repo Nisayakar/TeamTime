@@ -3,6 +3,7 @@
 #   ./run.sh [ajan secenekleri]        unit + integration + frontend kapsami, sonra ajan
 #   ./run.sh unit [secenekler]         integration testleri atlanir (veritabani gerekmez)
 #   ./run.sh ajan [secenekler]         yalnizca ajan (mevcut raporlarla)
+#   ./run.sh kesif [secenekler]        calisan E2E ortamina kesif testleri (once: bash e2e/run.sh up)
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
 # teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
@@ -13,7 +14,7 @@ LOG="$AJAN_KLASORU/target/log"
 mkdir -p "$LOG"
 
 MOD=tam
-case "${1:-}" in unit|ajan|tam) MOD="$1"; shift ;; esac
+case "${1:-}" in unit|ajan|tam|kesif) MOD="$1"; shift ;; esac
 
 # Kok .env'den tek bir degeri okur; dosya "source" edilmez, deger ekrana yazilmaz.
 env_oku() { [ -f "$KOK/.env" ] && grep -E "^$1=" "$KOK/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true; }
@@ -76,7 +77,14 @@ frontend_kapsami() {
   fi
 }
 
-if [ "$MOD" != ajan ]; then
+if [ "$MOD" = kesif ]; then
+  # Sifre yalnizca ajan surecinin ortamina verilir; verilmemisse e2e/run.sh'nin urettigi dosyadan okunur
+  if [ -z "${E2E_ADMIN_PASSWORD:-}" ] && [ -f "$KOK/e2e/.env" ]; then
+    E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$KOK/e2e/.env" | cut -d= -f2- | tr -d '\r')"
+    export E2E_ADMIN_PASSWORD
+  fi
+  set -- --kesif "$@"
+elif [ "$MOD" != ajan ]; then
   backend_kapsami
   frontend_kapsami
 fi

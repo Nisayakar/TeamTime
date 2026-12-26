@@ -2,7 +2,13 @@ package com.teamtime.ajan;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.teamtime.ajan.gereksinim.*;
 import com.teamtime.ajan.git.GitFarki;
+import com.teamtime.ajan.hata.HataAnalizi;
+import com.teamtime.ajan.kesif.KesifCalistirici;
+import com.teamtime.ajan.kesif.KesifSonucu;
+import com.teamtime.ajan.rapor.EkBolumler;
 import com.teamtime.ajan.kapsam.*;
 import com.teamtime.ajan.karar.KapiGirdisi;
 import com.teamtime.ajan.karar.KapiKurallari;
@@ -47,7 +53,13 @@ public final class Ajan {
     public static void main(String[] args) {
         try {
             AjanAyarlari ayar = AjanAyarlari.oku(args);
-            System.exit(new Ajan(ayar, System.getenv(), HttpTasima.gercek()).calistir());
+            Ajan ajan = new Ajan(ayar, System.getenv(), HttpTasima.gercek());
+            System.exit(switch (ayar.mod()) {
+                case KAPSAM -> ajan.calistir();
+                case GEREKSINIM_URET -> ajan.gereksinimUret();
+                case KESIF -> ajan.kesif();
+                case HATA_ANALIZI -> ajan.hataAnalizi();
+            });
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage() + "\n" + AjanAyarlari.KULLANIM);
             System.exit(2);
@@ -149,7 +161,10 @@ public final class Ajan {
         Map<String, Map<String, Double>> yuzdeler = yuzdeler(toplam, unit, frontend.orElse(null));
         List<String> gerileyen = gerileyenler(izler, yuzdeler);
 
-        LlmYorumlayici.Sonuc llm = new LlmYorumlayici(saglayicilar()).yorumla(adaylar);
+        LlmYorumlayici.Sonuc llm = new LlmYorumlayici(saglayicilar(java.time.Duration.ofSeconds(60))).yorumla(adaylar);
+
+        GereksinimEslestirici.Sonuc gereksinim = gereksinimler();
+        KesifSonucu kesifSonucu = oncekiKesif();
 
         KapiKurallari kapi = new KapiKurallari();
         List<Kural> kurallar = kapi.degerlendir(new KapiGirdisi(
@@ -158,7 +173,8 @@ public final class Ajan {
                 gerileyen,
                 testDegisiklikleri == null ? null
                         : testDegisiklikleri.stream().map(d -> d.test() + " (" + d.tur() + ")").toList(),
-                unit == null ? null : unitsiz.stream().map(RaporVerisi.Satir::id).toList()));
+                unit == null ? null : unitsiz.stream().map(RaporVerisi.Satir::id).toList(),
+                kesifSonucu == null ? null : kesifSonucu.ihlaller()));
 
         RaporVerisi veri = new RaporVerisi(
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
@@ -166,13 +182,103 @@ public final class Ajan {
                 degisen == null ? List.of() : degisen, uclar,
                 testDegisiklikleri == null ? List.of() : testDegisiklikleri, gerileyen, frontendBolumu(frontend),
                 new RaporVerisi.Llm(llm.kullanilan(), llm.notlar(), llm.gonderilmeyen(), llm.yorumlar()),
-                kurallar, izler);
+                kurallar, izler, gereksinim, kesifSonucu);
         new RaporYazici().yaz(ayar.cikti(), veri);
         konsol(veri);
 
         int kod = kapi.cikisKodu(kurallar, ayar.kati(), ayar.kurallar());
         // Kati modda olcum yapilamamasi basari sayilmaz
         return ayar.kati() && toplam == null ? 1 : kod;
+    }
+
+    int gereksinimUret() throws IOException {
+        Map<String, String> belgeler = new LinkedHashMap<>();
+        for (String ad : GereksinimUretici.BELGELER) {
+            Path pdf = ayar.kok().resolve(ad);
+            if (Files.isRegularFile(pdf)) {
+                belgeler.put(ad, GereksinimUretici.pdfMetni(pdf));
+            } else {
+                System.out.println("UYARI: belge yok: " + ad);
+            }
+        }
+        if (belgeler.isEmpty()) {
+            throw new IOException("Gereksinim belgesi bulunamadi.");
+        }
+        LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
+        Optional<List<Gereksinim>> liste = new GereksinimUretici()
+                .uret(belgeler, KodEnvanteri.cikar(ayar.kok()), llm);
+        llm.notlar().forEach(n -> System.out.println("LLM notu: " + n));
+        if (liste.isEmpty() || liste.get().isEmpty()) {
+            System.err.println("Gereksinimler uretilemedi (LLM yok); mevcut dosya degistirilmedi.");
+            return 2;
+        }
+        Path dosya = ayar.kok().resolve(GereksinimDosyasi.YOL);
+        GereksinimDosyasi.yaz(dosya, liste.get(), String.join(", ", llm.kullanilan()));
+        System.out.println(liste.get().size() + " gereksinim yazildi: " + dosya + " (commitlemeden once gozden gecirin)");
+        return 0;
+    }
+
+    private GereksinimEslestirici.Sonuc gereksinimler() throws IOException {
+        Path dosya = ayar.kok().resolve(GereksinimDosyasi.YOL);
+        if (!Files.isRegularFile(dosya)) {
+            return null;
+        }
+        LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
+        GereksinimEslestirici.Sonuc sonuc = new GereksinimEslestirici()
+                .eslestir(GereksinimDosyasi.oku(dosya), TestListesi.topla(ayar.kok()), llm);
+        llm.notlar().forEach(n -> uyarilar.add("Gereksinim eslestirme: " + n));
+        return sonuc;
+    }
+
+    private KesifSonucu oncekiKesif() throws IOException {
+        Path dosya = ayar.cikti().resolve("kesif.json");
+        if (!Files.isRegularFile(dosya)) {
+            return null;
+        }
+        eskilikDenetimi(dosya, "backend/src/main", "Kesif sonucu");
+        return new ObjectMapper().readValue(dosya.toFile(), KesifSonucu.class);
+    }
+
+    int kesif() throws IOException {
+        KesifCalistirici.Hedef hedef = new KesifCalistirici.Hedef(
+                ayar.apiAdresi() != null ? ayar.apiAdresi() : dolu("E2E_API_URL", "http://localhost:3100/api"),
+                ayar.mailpitAdresi() != null ? ayar.mailpitAdresi() : dolu("MAILPIT_URL", "http://localhost:8026"),
+                dolu("E2E_ADMIN_EMAIL", "e2e-admin@teamtime.local"), ortam.get("E2E_ADMIN_PASSWORD"));
+        // Onceki kosunun sonucu, bu kosu yarida kalirsa gecerli sanilmasin
+        Files.deleteIfExists(ayar.cikti().resolve("kesif.json"));
+        KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()),
+                new LlmZinciri(saglayicilar(UZUN_ISTEK))).calistir(ayar.kok());
+        Files.createDirectories(ayar.cikti());
+        new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT)
+                .writeValue(ayar.cikti().resolve("kesif.json").toFile(), sonuc);
+        EkBolumler.kesifRaporu(ayar.cikti().resolve("kesif.md"), sonuc);
+
+        System.out.println("=== Kesif testleri (" + sonuc.hedef() + ") ===");
+        sonuc.notlar().forEach(n -> System.out.println("Not: " + n));
+        sonuc.kontroller().forEach(k -> {
+            System.out.println("Kontrol " + k.no() + " " + k.ad() + ": gecen " + k.gecen() + ", kalan " + k.kalan().size());
+            k.kalan().forEach(b -> System.out.println("  - " + b.istek() + " -> " + b.gercek()));
+        });
+        System.out.println("Uyarilar: " + sonuc.uyarilar().size());
+        System.out.println("LLM senaryosu: " + sonuc.senaryolar().size() + ", beklentiyle uyusmayan: "
+                + sonuc.senaryolar().stream().filter(s -> !s.uyumlu()).count());
+        KapiKurallari kapi = new KapiKurallari();
+        Kural k6 = kapi.kesif(sonuc.ihlaller());
+        System.out.println(k6.kod() + " " + k6.sonuc() + " (" + k6.ihlaller().size() + ") " + k6.aciklama());
+        System.out.println("Rapor: " + ayar.cikti().resolve("kesif.md"));
+        return kapi.cikisKodu(List.of(k6), ayar.kati(), ayar.kurallar());
+    }
+
+    int hataAnalizi() throws IOException {
+        Gizlilik gizlilik = Gizlilik.topla(ortam, ayar.kok());
+        HataAnalizi.Sonuc sonuc = new HataAnalizi(ayar.kok(), gizlilik).calistir(ayar.raporKlasorleri(), ayar.log(),
+                new LlmZinciri(saglayicilar(UZUN_ISTEK)));
+        Path dosya = ayar.cikti().resolve("hata-analizi.md");
+        EkBolumler.hataRaporu(dosya, sonuc, gizlilik);
+        System.out.println("Basarisiz test: " + sonuc.testler().basarisiz().size() + " / " + sonuc.testler().test());
+        sonuc.notlar().forEach(n -> System.out.println("Not: " + n));
+        System.out.println("Rapor: " + dosya);
+        return 0;
     }
 
     private boolean kapsamDisi(KaynakMetot m) {
@@ -316,7 +422,9 @@ public final class Ajan {
         }
     }
 
-    private List<LlmSaglayici> saglayicilar() {
+    private static final java.time.Duration UZUN_ISTEK = java.time.Duration.ofMinutes(4);
+
+    private List<LlmSaglayici> saglayicilar(java.time.Duration zamanAsimi) {
         if (ayar.llmKapali()) {
             return List.of();
         }
@@ -326,7 +434,7 @@ public final class Ajan {
             String secilen = dolu("GEMINI_MODEL", "");
             for (String model : secilen.isEmpty()
                     ? List.of(GeminiSaglayici.VARSAYILAN_MODEL, GeminiSaglayici.YEDEK_MODEL) : List.of(secilen)) {
-                sonuc.add(new GeminiSaglayici(anahtar, model, tasima, this::bekle));
+                sonuc.add(new GeminiSaglayici(anahtar, model, tasima, this::bekle, zamanAsimi));
             }
         }
         sonuc.add(new OllamaSaglayici(dolu("OLLAMA_URL", OllamaSaglayici.VARSAYILAN_ADRES),
@@ -493,6 +601,10 @@ public final class Ajan {
         liste("Silinen/devre disi testler", v.testDegisiklikleri().stream().map(d -> d.tur() + ": " + d.test()));
         liste("Kapsami dusenler", v.gerileyenler() == null ? Stream.of() : v.gerileyenler().stream());
         System.out.println("Kismen kapsanan onemli metot: " + v.kismen().size());
+        if (v.gereksinim() != null) {
+            System.out.println("Testi olmayan gereksinim: " + v.gereksinim().testsiz().size() + " / "
+                    + v.gereksinim().eslesmeler().size() + " (" + v.gereksinim().yontem() + ")");
+        }
         System.out.println("LLM: " + (v.llm().kullanilan().isEmpty() ? "kullanilmadi" : v.llm().kullanilan())
                 + ", yorumlanan metot: " + v.llm().yorumlar().size());
         v.llm().notlar().forEach(n -> System.out.println("LLM notu: " + n));

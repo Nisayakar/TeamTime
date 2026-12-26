@@ -4,8 +4,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-public record AjanAyarlari(Path kok, String karsilastirma, boolean kati, Set<String> kurallar, boolean llmKapali, boolean yalnizUnit,
+public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List<Path> raporKlasorleri, Path log,
+                           Path kok, String karsilastirma, boolean kati, Set<String> kurallar, boolean llmKapali, boolean yalnizUnit,
                            Path onceki, Path cikti, List<String> notlar) {
+
+    public enum Mod {
+        KAPSAM, GEREKSINIM_URET, KESIF, HATA_ANALIZI
+    }
 
     public static final String KULLANIM = """
             Kullanim: java -jar ai-agent/target/ai-agent.jar [secenekler]
@@ -18,6 +23,14 @@ public record AjanAyarlari(Path kok, String karsilastirma, boolean kati, Set<Str
               --cikti <klasor>      rapor klasoru (varsayilan ai-agent/target/rapor)
               --kok <klasor>        proje koku (varsayilan: otomatik bulunur)
               --not <metin>         rapora uyari ekle
+            Diger modlar:
+              --gereksinim-uret     PDF'lerden ai-agent/gereksinimler.json'u yeniden uretir (LLM gerekir)
+              --kesif               calisan E2E ortamina kesif testleri (E2E_ADMIN_PASSWORD gerekir)
+                --api-url <adres>     varsayilan E2E_API_URL ya da http://localhost:3100/api
+                --mailpit-url <adres> varsayilan MAILPIT_URL ya da http://localhost:8026
+              --hata-analizi        basarisiz testleri ve logu degerlendirir
+                --rapor-klasoru <k>   JUnit XML klasoru (tekrarlanabilir; varsayilan backend surefire)
+                --log <dosya>         son kismi okunacak log
             """;
 
     public static AjanAyarlari oku(String[] argumanlar) {
@@ -30,11 +43,23 @@ public record AjanAyarlari(Path kok, String karsilastirma, boolean kati, Set<Str
         Path onceki = null;
         Path cikti = null;
         List<String> notlar = new ArrayList<>();
+        Mod mod = Mod.KAPSAM;
+        String apiAdresi = null;
+        String mailpitAdresi = null;
+        List<Path> raporKlasorleri = new ArrayList<>();
+        Path log = null;
         Iterator<String> i = Arrays.asList(argumanlar).iterator();
         while (i.hasNext()) {
             String a = i.next();
             switch (a) {
                 case "--kati" -> kati = true;
+                case "--gereksinim-uret" -> mod = Mod.GEREKSINIM_URET;
+                case "--kesif" -> mod = Mod.KESIF;
+                case "--hata-analizi" -> mod = Mod.HATA_ANALIZI;
+                case "--api-url" -> apiAdresi = deger(i, a);
+                case "--mailpit-url" -> mailpitAdresi = deger(i, a);
+                case "--rapor-klasoru" -> raporKlasorleri.add(Path.of(deger(i, a)));
+                case "--log" -> log = Path.of(deger(i, a));
                 case "--llm-yok" -> llmKapali = true;
                 case "--yalniz-unit" -> yalnizUnit = true;
                 case "--karsilastir" -> karsilastirma = deger(i, a);
@@ -62,7 +87,10 @@ public record AjanAyarlari(Path kok, String karsilastirma, boolean kati, Set<Str
         if (onceki == null) {
             onceki = cikti.resolve("ozet.json");
         }
-        return new AjanAyarlari(kok, karsilastirma, kati, kurallar, llmKapali, yalnizUnit, onceki, cikti, notlar);
+        if (raporKlasorleri.isEmpty()) {
+            raporKlasorleri.add(kok.resolve("backend/target/surefire-reports"));
+        }
+        return new AjanAyarlari(mod, apiAdresi, mailpitAdresi, raporKlasorleri, log, kok, karsilastirma, kati, kurallar, llmKapali, yalnizUnit, onceki, cikti, notlar);
     }
 
     private static String deger(Iterator<String> i, String secenek) {

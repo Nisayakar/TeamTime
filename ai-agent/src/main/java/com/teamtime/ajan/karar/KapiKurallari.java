@@ -12,7 +12,13 @@ public final class KapiKurallari {
                 kural("K2", "Degisen ya da yeni eklenen kod test edilmis olmali", g.testEdilmemisDegisiklik()),
                 kural("K3", "Kapsam onceki kosuya gore dusmemeli", g.gerileyenler()),
                 kural("K4", "Test silinmemeli ya da devre disi birakilmamali", g.silinenTestler()),
-                kural("K5", "Service ve security metotlarinin unit testi olmali", g.unitTestiOlmayan()));
+                kural("K5", "Service ve security metotlarinin unit testi olmali", g.unitTestiOlmayan()),
+                kesif(g.kesifIhlalleri()));
+    }
+
+    /** K6 yalnizca kesif kosusunda ya da kesif.json varsa uygulanir. */
+    public Kural kesif(List<String> ihlaller) {
+        return kural("K6", "Deterministik kesif kontrollerinde (1-5) ihlal olmamali", ihlaller);
     }
 
     /** @param secili bos ise tum kurallar sayilir */

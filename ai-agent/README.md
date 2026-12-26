@@ -1,6 +1,7 @@
 # AI test ajani
 
-Test edilmemis kodu bulur. Tespit tamamen deterministiktir (JaCoCo, vitest coverage, git, kaynak ayristirma);
+Uc is yapar: test edilmemis kodu bulur, calisan E2E ortamina kesif testleri atar ve basarisiz testleri/logu
+degerlendirir. Kapsam tespiti tamamen deterministiktir (JaCoCo, vitest coverage, git, kaynak ayristirma);
 LLM yalnizca bulunan metotlar icin risk yorumu ve senaryo onerisi yazar.
 
 ## Calistirma
@@ -37,3 +38,39 @@ Filtre kurallari: `kapsam/FiltreKurallari.java`. Kapi kurallari: `karar/KapiKura
 (`OLLAMA_URL`, `OLLAMA_MODEL`), o da olmazsa LLM'siz rapor. Yalnizca ilgili metotlarin kaynak kodu gonderilir;
 ayar dosyalari gonderilmez. Ucretsiz Gemini katmaninda gonderilen icerik Google tarafindan urun gelistirmede
 kullanilabilir. En fazla 4 cagri yapilir (40 metot).
+
+## Gereksinimler
+
+`gereksinimler.json` vizyon/kapsam PDF'lerinden LLM ile bir kez uretilip gozden gecirilir ve commitlenir
+(`durum`: `uygulandi` / `kapsam_disi`). Her kosuda testlerle eslestirilir (LLM varsa LLM, yoksa anahtar
+kelime); raporda "Testi olmayan gereksinimler" ve "Planlanan, henuz uygulanmamis" bolumleri cikar.
+Kapi kurali degildir. Yeniden uretmek (elle duzeltmelerin uzerine yazar):
+
+```bash
+bash ai-agent/run.sh ajan --gereksinim-uret
+```
+
+## Kesif testleri (K6)
+
+```bash
+bash e2e/run.sh up
+bash ai-agent/run.sh kesif          # --kati ile K6 ihlalinde cikis kodu 1
+bash e2e/run.sh down
+```
+
+Yalnizca `localhost`, `127.0.0.1` ve `e2e-*` adreslerine istek atilir; asil uygulamanin portlari reddedilir.
+Adresler `E2E_API_URL`, `MAILPIT_URL` (ya da `--api-url`, `--mailpit-url`), admin sifresi
+`E2E_ADMIN_PASSWORD` ile verilir. Endpoint listesi ve erisim kurallari kaynak koddan okunur. Kontroller:
+1 tokensiz 401, 2 admin uclari 403, 3 bozuk girdide 5xx yok, 4 IDOR, 5 kayitli/kayitsiz hesap ayirt
+edilemez, 6 hassas alan yok (uyari). 1-5 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
+Cikti: `rapor/kesif.md`, `kesif.json`; sonraki kapsam raporu da bu sonucu icerir.
+
+## Hata analizi
+
+```bash
+bash ai-agent/run.sh ajan --hata-analizi --rapor-klasoru backend/target/surefire-reports --log uygulama.log
+```
+
+`rapor/hata-analizi.md` yazilir. Gizli degerler ve e-postalar LLM'e gitmeden maskelenir; LLM yoksa yalnizca
+basarisiz testlerin ozeti cikar. vitest icin: `npx vitest run --reporter=junit --outputFile=<dosya>.xml`.
+Kesif ve hata analizinde LLM'e uc nokta listesi, DTO alanlari, ilgili kaynak parcasi ve log sonu gonderilir.

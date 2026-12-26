@@ -13,7 +13,7 @@ import java.util.*;
 /** JDK'nin derleyici agaci ile Java kaynagini ayristirir (derleme yapmaz, bagimlilik istemez). */
 public final class JavaKaynakCozumleyici {
 
-    public record TestMetodu(String sinif, String ad, boolean devreDisi) {
+    public record TestMetodu(String sinif, String ad, boolean devreDisi, String gorunenAd) {
         public String kimlik() {
             return sinif + "#" + ad;
         }
@@ -60,9 +60,77 @@ public final class JavaKaynakCozumleyici {
                     || anotasyonVar(m.getModifiers(), "ParameterizedTest")
                     || anotasyonVar(m.getModifiers(), "RepeatedTest"))) {
                 sonuc.add(new TestMetodu(sinifAdi, m.getName().toString(),
-                        devreDisi || anotasyonVar(m.getModifiers(), "Disabled")));
+                        devreDisi || anotasyonVar(m.getModifiers(), "Disabled"), gorunenAd(m.getModifiers())));
             }
         }
+    }
+
+    private static String gorunenAd(ModifiersTree degistiriciler) {
+        return degistiriciler.getAnnotations().stream().filter(a -> anotasyonAdi(a).equals("DisplayName"))
+                .flatMap(a -> argumanlar(a, "value").stream()).findFirst().orElse("");
+    }
+
+    /** Controller kaynagindaki uc noktalar ve istek parametreleri. */
+    public List<UcTanimi> uclar(String icerik) {
+        Birim birim = ayristir(icerik);
+        List<UcTanimi> sonuc = new ArrayList<>();
+        for (Tree tip : birim.agac().getTypeDecls()) {
+            if (!(tip instanceof ClassTree sinif)) {
+                continue;
+            }
+            String kokYol = sinif.getModifiers().getAnnotations().stream()
+                    .filter(a -> anotasyonAdi(a).equals("RequestMapping"))
+                    .flatMap(a -> yollar(a).stream()).findFirst().orElse("");
+            for (Tree uye : sinif.getMembers()) {
+                if (uye instanceof MethodTree m) {
+                    for (KaynakMetot.Endpoint e : endpointler(m, kokYol)) {
+                        sonuc.add(new UcTanimi(e.httpMetodu(), e.yol(), parametreler(m)));
+                    }
+                }
+            }
+        }
+        return sonuc;
+    }
+
+    private static List<UcTanimi.Parametre> parametreler(MethodTree m) {
+        List<UcTanimi.Parametre> sonuc = new ArrayList<>();
+        for (VariableTree p : m.getParameters()) {
+            String tip = String.valueOf(p.getType());
+            tip = tip.substring(tip.lastIndexOf('.', tip.indexOf('<') < 0 ? tip.length() : tip.indexOf('<')) + 1);
+            for (AnnotationTree a : p.getModifiers().getAnnotations()) {
+                UcTanimi.Tur tur = switch (anotasyonAdi(a)) {
+                    case "PathVariable" -> UcTanimi.Tur.YOL;
+                    case "RequestBody" -> UcTanimi.Tur.GOVDE;
+                    case "RequestParam" -> tip.equals("MultipartFile") ? UcTanimi.Tur.PARCA : UcTanimi.Tur.SORGU;
+                    default -> null;
+                };
+                if (tur == null) {
+                    continue;
+                }
+                String ad = argumanlar(a, "value").stream().findFirst()
+                        .or(() -> argumanlar(a, "name").stream().findFirst()).orElse(p.getName().toString());
+                boolean zorunlu = argumanlar(a, "defaultValue").isEmpty() && !argumanlar(a, "required").contains("false");
+                sonuc.add(new UcTanimi.Parametre(tur, ad, tip, zorunlu));
+            }
+        }
+        return sonuc;
+    }
+
+    /** DTO kaynagindaki alanlar: ad -> tip (static alanlar haric). */
+    public Map<String, String> alanlar(String icerik) {
+        Birim birim = ayristir(icerik);
+        Map<String, String> sonuc = new LinkedHashMap<>();
+        for (Tree tip : birim.agac().getTypeDecls()) {
+            if (tip instanceof ClassTree sinif) {
+                for (Tree uye : sinif.getMembers()) {
+                    if (uye instanceof VariableTree v
+                            && !v.getModifiers().getFlags().contains(javax.lang.model.element.Modifier.STATIC)) {
+                        sonuc.put(v.getName().toString(), String.valueOf(v.getType()));
+                    }
+                }
+            }
+        }
+        return sonuc;
     }
 
     private static Birim ayristir(String icerik) {

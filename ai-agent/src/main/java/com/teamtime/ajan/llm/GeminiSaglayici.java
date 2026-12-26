@@ -24,9 +24,16 @@ public final class GeminiSaglayici implements LlmSaglayici {
     private final String model;
     private final HttpTasima tasima;
     private final Consumer<Duration> bekle;
+    private final Duration zamanAsimi;
     private final ObjectMapper json = new ObjectMapper();
 
     public GeminiSaglayici(String anahtar, String model, HttpTasima tasima, Consumer<Duration> bekle) {
+        this(anahtar, model, tasima, bekle, Duration.ofSeconds(60));
+    }
+
+    public GeminiSaglayici(String anahtar, String model, HttpTasima tasima, Consumer<Duration> bekle,
+                           Duration zamanAsimi) {
+        this.zamanAsimi = zamanAsimi;
         this.anahtar = anahtar.trim();
         this.model = model;
         this.tasima = tasima;
@@ -58,7 +65,7 @@ public final class GeminiSaglayici implements LlmSaglayici {
                 // Anahtar URL'ye konmaz; yalnizca baslikta gider
                 istek = HttpRequest.newBuilder(URI.create(
                                 "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"))
-                        .timeout(Duration.ofSeconds(60))
+                        .timeout(zamanAsimi)
                         .header("Content-Type", "application/json")
                         .header("x-goog-api-key", anahtar)
                         .POST(HttpRequest.BodyPublishers.ofString(govde))

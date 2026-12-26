@@ -8,5 +8,6 @@ import java.util.List;
  * @param gerileyenler onceki kosuya gore kapsami dusen metot/oranlar (null: onceki kosu yok)
  */
 public record KapiGirdisi(List<String> hicKapsanmayanOnemli, List<String> testEdilmemisDegisiklik,
-                          List<String> gerileyenler, List<String> silinenTestler, List<String> unitTestiOlmayan) {
+                          List<String> gerileyenler, List<String> silinenTestler, List<String> unitTestiOlmayan,
+                          List<String> kesifIhlalleri) {
 }

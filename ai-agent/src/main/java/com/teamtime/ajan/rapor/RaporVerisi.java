@@ -1,6 +1,8 @@
 package com.teamtime.ajan.rapor;
 
 import com.teamtime.ajan.TestEnvanteri;
+import com.teamtime.ajan.gereksinim.GereksinimEslestirici;
+import com.teamtime.ajan.kesif.KesifSonucu;
 import com.teamtime.ajan.karar.Kural;
 import com.teamtime.ajan.llm.Yorum;
 
@@ -13,7 +15,8 @@ public record RaporVerisi(String olusturma, String karsilastirma, List<String> u
                           List<Satir> hicKapsanmayan, List<Satir> kismen, List<Satir> unitTestiOlmayan,
                           List<Degisen> degisenTestEdilmemis, List<Uc> endpointler,
                           List<TestEnvanteri.Degisiklik> testDegisiklikleri, List<String> gerileyenler,
-                          FrontendBolumu frontend, Llm llm, List<Kural> kurallar, Map<String, Iz> metotlar) {
+                          FrontendBolumu frontend, Llm llm, List<Kural> kurallar, Map<String, Iz> metotlar,
+                          GereksinimEslestirici.Sonuc gereksinim, KesifSonucu kesif) {
 
     public record Satir(String id, String yer, String durum, String unitDurumu, double komutYuzdesi) {
     }
