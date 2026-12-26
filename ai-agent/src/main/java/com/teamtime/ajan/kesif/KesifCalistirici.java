@@ -48,6 +48,7 @@ public final class KesifCalistirici {
         Kontroller.Defter defter = new Kontroller.Defter();
         Kontroller kontroller = new Kontroller(api, katalog, defter, kurucu, notlar);
         List<KesifSonucu.Senaryo> senaryolar = new ArrayList<>();
+        List<KesifSonucu.Sure> sureler;
         try {
             // Admin girisi ayni zamanda hedefin E2E ortami oldugunun denetimidir; hicbir veri olusmadan yapilir
             Kullanici admin = kurucu.giris("admin", hedef.adminEposta(), hedef.adminSifresi(), "e2e_admin");
@@ -68,6 +69,7 @@ public final class KesifCalistirici {
             kontroller.tokensiz();
             kontroller.adminDisi(b, c.id());
             kontroller.hesapAyirtEtme();
+            sureler = kontroller.zamanlama();
             // D, A'nin takiminin uyesi oldugu icin IDOR'da yalnizca B kullanilir
             kontroller.idor(kaynakA, b);
 
@@ -94,7 +96,7 @@ public final class KesifCalistirici {
                 katalog.uclar().stream()
                         .filter(u -> katalog.erisim().erisim(u.yol()) == ErisimKurallari.Erisim.HERKES)
                         .map(u -> u.ad()).toList(),
-                ayrim.kabulEdilen(), ayrim.kullanilmayan());
+                ayrim.kabulEdilen(), ayrim.kullanilmayan(), sureler);
     }
 
     private static Kullanici hesap(OrtamKurucu kurucu, String etiket, Map<String, String> hesaplar) {

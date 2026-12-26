@@ -67,7 +67,9 @@ Yalnizca `localhost`, `127.0.0.1` ve `e2e-*` adreslerine istek atilir; asil uygu
 Adresler `E2E_API_URL`, `MAILPIT_URL` (ya da `--api-url`, `--mailpit-url`), admin sifresi
 `E2E_ADMIN_PASSWORD` ile verilir. Endpoint listesi ve erisim kurallari kaynak koddan okunur. Kontroller:
 1 tokensiz 401, 2 admin uclari 403, 3 bozuk girdide 5xx yok, 4 IDOR, 5 kayitli/kayitsiz hesap ayirt
-edilemez, 6 hassas alan yok (uyari). 1-5 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
+edilemez, 6 hassas alan yok (uyari), 7 yanit suresi kayitli hesabi ele vermez (sifre sifirlama kodu isteme,
+yeniden gonderme ve giris; grup basina 21 ayri hesapla olculen medyanlarin farki max(5 ms, %10) esigini asamaz;
+medyanlar raporda gorunur). 1-5 ve 7 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
 Cikti: `rapor/kesif.md`, `kesif.json`; sonraki kapsam raporu da bu sonucu icerir.
 
 Bilincli kabul edilen bulgular `kabul-edilen-riskler.txt` dosyasina `uc nokta | kontrol no | gerekce` olarak

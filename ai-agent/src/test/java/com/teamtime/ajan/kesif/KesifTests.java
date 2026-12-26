@@ -82,6 +82,8 @@ class KesifTests {
         assertEquals(List.of("POST /api/things"), ucAdlari(sonuc, 3), "bozuk girdide 500");
         assertTrue(ucAdlari(sonuc, 4).contains("GET /api/projects/{id}"), "B, A'nin projesini okuyor");
         assertEquals(List.of("POST /api/auth/password/request-code"), ucAdlari(sonuc, 5));
+        assertEquals(List.of(), ucAdlari(sonuc, 7), "sahte API'de sure farki yok");
+        assertEquals(1, sonuc.sureler().size(), "yalnizca katalogdaki uc olculur");
         assertFalse(sonuc.ihlaller().isEmpty());
         assertEquals(1, sonuc.senaryolar().size(), "admin parolasini degistiren senaryo calistirilmaz");
         assertFalse(sonuc.senaryolar().get(0).uyumlu());
@@ -89,6 +91,31 @@ class KesifTests {
         assertFalse(metin.contains("AdminSifresi!1"));
         assertFalse(metin.contains("gizli-jeton"));
         assertFalse(api.hedefDisiIstek, "yalnizca E2E adreslerine istek atilmali");
+    }
+
+    @Test
+    void kayitliHesaptaYavasYanitZamanlamaIhlaliOlur(@TempDir Path kok) throws IOException {
+        kaynakYaz(kok);
+        SahteApi api = new SahteApi();
+        api.kayitliGecikmesiMs = 30;
+        KesifSonucu sonuc = new KesifCalistirici(new KesifCalistirici.Hedef("http://localhost:3100/api",
+                "http://localhost:8026", "admin@ornek.test", "AdminSifresi!1"), api,
+                new Gizlilik(List.of("AdminSifresi!1")), new LlmZinciri(List.of()), Duration.ofSeconds(1))
+                .calistir(kok);
+
+        assertEquals(List.of("POST /api/auth/password/request-code"), ucAdlari(sonuc, 7));
+        KesifSonucu.Sure sure = sonuc.sureler().get(0);
+        assertEquals(Kontroller.ORNEK, sure.ornek());
+        assertTrue(sure.kayitliMs() - sure.kayitsizMs() > sure.esikMs(), sure.toString());
+        assertTrue(sonuc.ihlaller().stream().anyMatch(i -> i.startsWith("kontrol 7")), "K6'ya girer");
+    }
+
+    @Test
+    void medyanVeEsik() {
+        assertEquals(3, Kontroller.medyan(List.of(9.0, 1.0, 3.0)));
+        assertEquals(2.5, Kontroller.medyan(List.of(4.0, 1.0, 2.0, 3.0)));
+        assertEquals(5, Kontroller.esik(8, 30), "hizli uclarda mutlak alt sinir");
+        assertEquals(8, Kontroller.esik(80, 95), 0.001, "yavas uclarda hizli medyanin %10'u");
     }
 
     private static List<String> ucAdlari(KesifSonucu s, int no) {
@@ -140,6 +167,7 @@ class KesifTests {
         private int sayac = 10;
         private long sonDavetTakimi;
         boolean hedefDisiIstek;
+        long kayitliGecikmesiMs;
 
         @Override
         public Yanit gonder(HttpRequest istek) {
@@ -160,6 +188,13 @@ class KesifTests {
             }
             if (yol.equals("/api/auth/password/request-code")) {
                 boolean var = kayitli.contains(govde.path("email").asText());
+                if (var && kayitliGecikmesiMs > 0) {
+                    try {
+                        Thread.sleep(kayitliGecikmesiMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 return new Yanit(var ? 429 : 200, "{\"message\":\"m\"}");
             }
             if (yol.equals("/api/login")) {

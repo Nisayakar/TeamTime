@@ -47,8 +47,8 @@ final class KabulEdilenRiskler {
                 continue;
             }
             String[] p = satir.split("\\|", 3);
-            if (p.length != 3 || !p[1].strip().matches("[1-6]") || p[0].isBlank() || p[2].isBlank()) {
-                throw new IOException(YOL + " bozuk satir (beklenen: uc nokta | 1-6 | gerekce): " + satir);
+            if (p.length != 3 || !p[1].strip().matches("[1-7]") || p[0].isBlank() || p[2].isBlank()) {
+                throw new IOException(YOL + " bozuk satir (beklenen: uc nokta | 1-7 | gerekce): " + satir);
             }
             s.add(new Satir(p[0].strip(), Integer.parseInt(p[1].strip()), p[2].strip()));
         }

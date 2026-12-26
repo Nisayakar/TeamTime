@@ -275,6 +275,8 @@ public final class Ajan {
             System.out.println("Kontrol " + k.no() + " " + k.ad() + ": gecen " + k.gecen() + ", kalan " + k.kalan().size());
             k.kalan().forEach(b -> System.out.println("  - " + b.istek() + " -> " + b.gercek()));
         });
+        sonuc.sureler().forEach(s -> System.out.println("Sure " + s.uc() + ": medyan kayitli " + s.kayitliMs()
+                + " ms, kayitsiz " + s.kayitsizMs() + " ms (esik " + s.esikMs() + " ms, " + s.ornek() + " ornek)"));
         System.out.println("Uyarilar: " + sonuc.uyarilar().size());
         System.out.println("Kabul edilen riskler: " + sonuc.kabulEdilen().size());
         sonuc.kabulEdilen().forEach(r -> System.out.println("  - kontrol " + r.kontrol() + " " + r.uc()));

@@ -56,12 +56,21 @@ public final class EkBolumler {
                         String.valueOf(c.kalan().size()),
                         String.valueOf(k.kabulEdilen().stream().filter(x -> x.kontrol() == c.no()).count()),
                         c.kalan().isEmpty() ? "GECTI" : "KALDI")).toList()));
+        b.add(new Bolum("Kesif: yanit sureleri (kontrol 7)",
+                "Kayitli ve kayitsiz hesap icin medyan yanit suresi; fark esigi asarsa ihlal.",
+                List.of("Uc nokta", "Ornek (grup basina)", "Kayitli (ms)", "Kayitsiz (ms)", "Fark (ms)",
+                        "Esik (ms)", "Sonuc"),
+                k.sureler().stream().map(s -> List.of(s.uc(), String.valueOf(s.ornek()),
+                        String.valueOf(s.kayitliMs()), String.valueOf(s.kayitsizMs()),
+                        String.format(java.util.Locale.ROOT, "%.1f", Math.abs(s.kayitliMs() - s.kayitsizMs())),
+                        String.valueOf(s.esikMs()),
+                        Math.abs(s.kayitliMs() - s.kayitsizMs()) <= s.esikMs() ? "GECTI" : "KALDI")).toList()));
         b.add(new Bolum("Kesif: kabul edilen riskler",
                 "ai-agent/kabul-edilen-riskler.txt ile bilincli kabul edildi; K6'ya girmez.",
                 List.of("Kontrol", "Uc nokta", "Gerekce", "Gercek yanit"),
                 k.kabulEdilen().stream().map(x -> List.of(String.valueOf(x.kontrol()), x.uc(), x.gerekce(),
                         x.gercek())).toList()));
-        b.add(bulgular("Kesif: kalan kontroller", "1-5 K6 kuralina girer; 6 uyari disinda raporlanir.",
+        b.add(bulgular("Kesif: kalan kontroller", "1-5 ve 7 K6 kuralina girer; 6 uyari disinda raporlanir.",
                 k.kontroller().stream().flatMap(c -> c.kalan().stream().map(x ->
                         List.of(String.valueOf(c.no()), x.istek(), x.beklenen(), x.gercek()))).toList()));
         b.add(bulgular("Kesif: uyarilar", "Baska kullanicilarin kisisel verisi; kural ihlali sayilmaz.",

@@ -18,7 +18,7 @@ public final class KapiKurallari {
 
     /** K6 yalnizca kesif kosusunda ya da kesif.json varsa uygulanir. */
     public Kural kesif(List<String> ihlaller) {
-        return kural("K6", "Deterministik kesif kontrollerinde (1-5) ihlal olmamali", ihlaller);
+        return kural("K6", "Deterministik kesif kontrollerinde (1-5, 7) ihlal olmamali", ihlaller);
     }
 
     /** @param secili bos ise tum kurallar sayilir */

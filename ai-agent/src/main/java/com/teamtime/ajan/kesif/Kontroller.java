@@ -16,13 +16,13 @@ final class Kontroller {
 
     /** Sayaclari tutar; ayni uc noktanin ayni durum kodlu ihlalleri tek satirda birlesir. */
     static final class Defter {
-        private final int[] gecen = new int[7];
+        private final int[] gecen = new int[8];
         private final List<Map<String, KesifSonucu.Bulgu>> kalan = new ArrayList<>();
         private final List<Map<String, Integer>> tekrar = new ArrayList<>();
         final Map<String, KesifSonucu.Bulgu> uyarilar = new LinkedHashMap<>();
 
         Defter() {
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < 8; i++) {
                 kalan.add(new LinkedHashMap<>());
                 tekrar.add(new HashMap<>());
             }
@@ -41,9 +41,10 @@ final class Kontroller {
             String[] adlar = {"", "Tokensiz istek 401 donmeli", "Admin uc noktalari normal kullaniciya 403 donmeli",
                     "Bozuk ya da eksik girdi 5xx dondurmemeli", "Baskasinin kaynagina erisilememeli (IDOR)",
                     "Acik uc noktalar kayitli/kayitsiz hesabi ayirt ettirmemeli",
-                    "Yanitlarda hassas alan olmamali"};
+                    "Yanitlarda hassas alan olmamali",
+                    "Yanit suresi kayitli/kayitsiz hesabi ayirt ettirmemeli"};
             List<KesifSonucu.Kontrol> s = new ArrayList<>();
-            for (int no = 1; no <= 6; no++) {
+            for (int no = 1; no <= 7; no++) {
                 int n = no;
                 s.add(new KesifSonucu.Kontrol(no, adlar[no], gecen[no], kalan.get(no).entrySet().stream().map(e -> {
                     KesifSonucu.Bulgu b = e.getValue();
@@ -358,6 +359,119 @@ final class Kontroller {
                 ? n.path("message").asText() + (n.has("fieldErrors") ? " " + n.path("fieldErrors") : "")
                 : y.govde();
         return y.durum() + " " + Istemci.kisalt(mesaj.replace(hesap, "<hesap>"), 90);
+    }
+
+    // ---------------- 7: zamanlama ----------------
+
+    /** Uc nokta basina olculen hesap sayisi (her gruptan); tek sayi oldugu icin medyan gercek bir olcumdur. */
+    static final int ORNEK = 21;
+    /** Olcume girmeyen ilk istekler: JIT, baglanti havuzu ve sorgu plani isinsin. */
+    private static final int ISINMA = 3;
+    /**
+     * Ihlal esigi: max(5 ms, hizli medyanin %10'u). E2E ortaminda ayni gruptan iki ornek kumesinin
+     * (kayitsiz - kayitsiz) medyan farki 0,1-0,3 ms olculdu; 5 ms bunun cok ustunde kaldigi icin yuklu bir
+     * makinede de yanlis alarm vermez. Sifre karsilastirmasi gibi yavas uclarda gurultu sureyle buyudugu icin
+     * oransal pay eklenir. Esik bir alt sinirdir: daha kucuk bir fark cok sayida ornekle yine olculebilir.
+     */
+    static final double ESIK_MS = 5;
+    static final double ESIK_ORANI = 0.10;
+
+    private static final String KOD_ISTE = "/api/auth/password/request-code";
+    private static final String KOD_YENIDEN = "/api/auth/password/resend-code";
+    private static final String GIRIS = "/api/login";
+
+    /** @return olculen medyanlar (raporda gosterilir) */
+    List<KesifSonucu.Sure> zamanlama() {
+        Map<String, UcTanimi> uclar = new LinkedHashMap<>();
+        for (String yol : List.of(KOD_ISTE, KOD_YENIDEN, GIRIS)) {
+            katalog.uclar().stream()
+                    .filter(u -> u.http().equals("POST") && u.yol().equals(yol)
+                            && erisim(u) == ErisimKurallari.Erisim.HERKES)
+                    .findFirst().ifPresentOrElse(u -> uclar.put(yol, u),
+                            () -> notlar.add("Zamanlama denenemedi (uc nokta yok): POST " + yol));
+        }
+        // Kod isteme bekleme suresi e-posta basinadir: her olcume hic kod istememis ayri bir hesap.
+        // Hesaplar olcumden once acilir ki kayit istekleri sureleri bozmasin.
+        Map<String, List<Kullanici>> hesaplar = new HashMap<>();
+        for (String yol : uclar.keySet()) {
+            if (!yol.equals(GIRIS)) {
+                hesaplar.put(yol, yeniHesaplar(ISINMA + ORNEK));
+            }
+        }
+        List<KesifSonucu.Sure> sureler = new ArrayList<>();
+        uclar.forEach((yol, u) -> {
+            // Giriste bekleme suresi yok; yine de her olcum ayri hesapla
+            List<Kullanici> kayitli = yol.equals(GIRIS)
+                    ? hesaplar.computeIfAbsent(KOD_ISTE, k -> yeniHesaplar(ISINMA + ORNEK))
+                    : hesaplar.get(yol);
+            sureler.add(olc(u, kayitli));
+        });
+        return sureler;
+    }
+
+    private List<Kullanici> yeniHesaplar(int adet) {
+        List<Kullanici> s = new ArrayList<>();
+        for (int i = 0; i < adet; i++) {
+            s.add(kurucu.kullanici("Z"));
+        }
+        return s;
+    }
+
+    private KesifSonucu.Sure olc(UcTanimi u, List<Kullanici> kayitli) {
+        Random sira = new Random();
+        List<Double> dolu = new ArrayList<>();
+        List<Double> yok = new ArrayList<>();
+        for (int i = 0; i < kayitli.size(); i++) {
+            String yokEposta = "yok-" + kurucu.benzersiz() + "@ornek.test";
+            // Iki grup donusumlu ve rastgele sirayla: yukteki dalgalanma ikisine de esit yansir
+            boolean once = sira.nextBoolean();
+            double ilk = sure(u, once ? kayitli.get(i).eposta() : yokEposta);
+            double sonra = sure(u, once ? yokEposta : kayitli.get(i).eposta());
+            if (i >= ISINMA) {
+                dolu.add(once ? ilk : sonra);
+                yok.add(once ? sonra : ilk);
+            }
+        }
+        double doluMs = medyan(dolu);
+        double yokMs = medyan(yok);
+        double esik = esik(doluMs, yokMs);
+        if (Math.abs(doluMs - yokMs) <= esik) {
+            defter.gecti(7);
+        } else {
+            defter.kaldi(7, u.ad(), new KesifSonucu.Bulgu(u.ad(),
+                    u.ad() + " [kimlik: yok] " + dolu.size() + "+" + yok.size() + " istek",
+                    String.format(Locale.ROOT, "medyan farki en fazla %.1f ms", esik),
+                    String.format(Locale.ROOT, "medyan kayitli %.1f ms, kayitsiz %.1f ms", doluMs, yokMs)));
+        }
+        return new KesifSonucu.Sure(u.ad(), dolu.size(), yuvarla(doluMs), yuvarla(yokMs), yuvarla(esik));
+    }
+
+    /** Tek istegin yanit suresi (ms). */
+    private double sure(UcTanimi u, String eposta) {
+        Map<String, String> govde = u.yol().equals(GIRIS)
+                ? Map.of("email", eposta, "password", "Yanlis!parola9") : Map.of("email", eposta);
+        Istemci.Govde g = Istemci.Govde.json(govde);
+        long bas = System.nanoTime();
+        Istemci.Yanit y = api.gonder("POST", u.yol(), null, g);
+        double ms = (System.nanoTime() - bas) / 1_000_000.0;
+        if (y.durum() == 0 || y.durum() >= 500) {
+            throw new OrtamKurucu.KurulumHatasi("Zamanlama olcumu basarisiz: " + u.ad() + " -> " + y.durum());
+        }
+        return ms;
+    }
+
+    static double esik(double a, double b) {
+        return Math.max(ESIK_MS, ESIK_ORANI * Math.min(a, b));
+    }
+
+    static double medyan(List<Double> degerler) {
+        List<Double> s = degerler.stream().sorted().toList();
+        int orta = s.size() / 2;
+        return s.size() % 2 == 1 ? s.get(orta) : (s.get(orta - 1) + s.get(orta)) / 2;
+    }
+
+    private static double yuvarla(double ms) {
+        return Math.round(ms * 10) / 10.0;
     }
 
     // ---------------- 6: hassas alanlar ----------------
