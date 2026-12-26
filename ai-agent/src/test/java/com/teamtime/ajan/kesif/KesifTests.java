@@ -138,6 +138,7 @@ class KesifTests {
         private final List<String> projeler = new ArrayList<>();
         private final Set<String> kayitli = new HashSet<>();
         private int sayac = 10;
+        private long sonDavetTakimi;
         boolean hedefDisiIstek;
 
         @Override
@@ -182,10 +183,16 @@ class KesifTests {
                 if (yol.startsWith("/api/team-invitations/team/")) {
                     return ok("[{\"invitationId\":5}]");
                 }
+                if (yol.equals("/api/team-invitations")) {
+                    return ok("[{\"invitationId\":5,\"teamId\":" + sonDavetTakimi + "}]");
+                }
                 if (yol.equals("/api/notifications")) {
                     return ok("{\"notifications\":[{\"id\":7}]}");
                 }
                 return ok("{\"id\":1}");
+            }
+            if (yol.startsWith("/api/team-invitations/team/")) {
+                sonDavetTakimi = Long.parseLong(yol.substring(yol.lastIndexOf('/') + 1));
             }
             if (yol.equals("/api/projects")) {
                 if (govde.path("projectName").asText().startsWith("Sizma")) {

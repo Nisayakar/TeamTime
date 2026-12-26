@@ -125,10 +125,10 @@
     {
       "id": "FG-16",
       "modul": "Ekip Yonetimi",
-      "aciklama": "Takim yoneticileri kayitli kullanicilari arayarak takima ekleyebilmelidir.",
+      "aciklama": "Takim sahibi ve yoneticileri kayitli kullanicilari arayarak takima davet edebilmeli; kullanici takima yalnizca daveti kabul ederek katilmalidir.",
       "kaynak": "uygulama (belgede yok)",
       "durum": "uygulandi",
-      "dayanak": "GET /api/users/search, POST /api/teams/{teamId}/members"
+      "dayanak": "GET /api/users/search, POST /api/team-invitations/team/{teamId}, POST /api/team-invitations/{id}/accept"
     },
     {
       "id": "FG-17",

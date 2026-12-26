@@ -101,6 +101,20 @@ final class OrtamKurucu {
         return k;
     }
 
+    /** Uyelik yalnizca davet ve davetlinin kendi kabuluyle olusur. */
+    void takimaKat(Kullanici davetEden, long takim, Kullanici davetli) {
+        bekle2xx("POST", "/api/team-invitations/team/" + takim, davetEden,
+                Istemci.Govde.json(Map.of("invitedUserId", davetli.id())));
+        for (JsonNode davet : bekle2xx("GET", "/api/team-invitations", davetli, null).json()) {
+            if (davet.path("teamId").asLong() == takim) {
+                bekle2xx("POST", "/api/team-invitations/" + davet.path("invitationId").asLong() + "/accept",
+                        davetli, null);
+                return;
+            }
+        }
+        throw new KurulumHatasi("Takim daveti davetlinin listesinde yok: " + takim);
+    }
+
     /** Sayfali yanitta ilk dizinin ilk ogesinin kimligi. */
     private static long ilkKimlik(JsonNode n) {
         if (n.isArray()) {

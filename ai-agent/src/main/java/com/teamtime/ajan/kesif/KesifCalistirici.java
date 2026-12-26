@@ -60,8 +60,7 @@ public final class KesifCalistirici {
             Kullanici d = hesap(kurucu, "D", hesaplar);
             OrtamKurucu.Kaynaklar kaynakA = kurucu.kaynaklar(a, c, d);
             // Ekip uyesi e-postalari da taransin diye A'nin takimina bir uye eklenir
-            api.gonder("POST", "/api/teams/" + kaynakA.takim() + "/members", a,
-                    Istemci.Govde.json(Map.of("userId", d.id(), "role", "MEMBER")));
+            kurucu.takimaKat(a, kaynakA.takim(), d);
             api.gonder("GET", "/api/teams/" + kaynakA.takim() + "/members", d, null);
             api.gonder("GET", "/api/users/search?query=ajan_", b, null);
             api.gonder("GET", "/api/profile", a, null);
