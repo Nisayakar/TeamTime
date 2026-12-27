@@ -21,6 +21,11 @@ credentials:
               id: "github-webhook-secret"
               description: "GitHub webhook imza secret'ı"
               secret: "${GITHUB_WEBHOOK_SECRET}"
+          - string:
+              scope: GLOBAL     # Jenkinsfile'daki withCredentials erişebilsin
+              id: "gemini-api-key"
+              description: "AI ajanı için Gemini API anahtarı (boş olabilir: ajan LLM'siz çalışır)"
+              secret: "${GEMINI_API_KEY:-}"
 
 unclassified:
   location:

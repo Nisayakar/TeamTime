@@ -71,6 +71,38 @@ Görev durumları:
 
 ---
 
+# 🔁 CI/CD Pipeline
+
+Jenkins (`Jenkinsfile`) ana hattır; GitHub Actions (`.github/workflows/ci.yml`) aynı aşamaları yedek olarak koşar.
+Bir aşama başarısız olursa sonrakiler çalışmaz. Deploy aşaması henüz yoktur.
+
+| Aşama | Ne yapar |
+|---|---|
+| Code Commit (Checkout) | `main`'e push edilen commit alınır. Aynı commit için ikinci build test etmeden `NOT_BUILT` biter. |
+| Build | Backend paketlenir, frontend derlenir. |
+| Unit Test | Backend (JUnit) ve frontend (vitest) unit testleri; kapsam raporları. |
+| Run | Bu koşuya özel E2E ortamı kurulur. |
+| Integration Test | Ayrı test veritabanında integration testleri. |
+| E2E Test | Selenium testleri. |
+| AI Agent Test | Keşif testleri ve AI ajanının kapsam/test denetimi (`ai-agent/README.md`). |
+
+AI ajanı şu durumlarda pipeline'ı durdurur:
+
+| Kural | Durum |
+|---|---|
+| K1 | Önemli paketlerde hiçbir testin çalıştırmadığı metot var |
+| K2 | Son başarılı build'den beri eklenen ya da değişen kod test edilmemiş |
+| K3 | Kalan bir metodun (frontend'de dosyanın) kapsamı son başarılı build'e göre düşmüş ya da toplam kapsam 1 puandan fazla gerilemiş |
+| K4 | Test silinmiş ya da devre dışı bırakılmış ve gerekçesi yazılmamış (`ai-agent/kabul-edilen-test-silmeleri.txt`) |
+| K5 | Service ya da security metodunun unit testi yok |
+| K6 | Keşif testlerinde ihlal (yetkisiz erişim, IDOR, 5xx, hesap ayırt etme vb.) |
+
+Kararı yalnızca bu kurallar verir; LLM (Gemini) yalnızca yorum ve öneri yazar, yoksa da pipeline çalışır.
+Sonuçlar Jenkins build sayfasında (test sonuçları, kapsam, AI Agent Raporu) ve Actions iş özetinde görünür.
+
+
+---
+
 # 🏗️ Sistem Mimarisi
 
 Uygulama modern katmanlı mimari yapısı kullanılarak geliştirilmiştir.

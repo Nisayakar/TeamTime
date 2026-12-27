@@ -31,6 +31,19 @@ jobs:
       - name: Unit testleri çalıştır
         run: mvn -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false
 
+      # AI Agent Test işi için: testleri yeniden koşmadan unit kapsamı ve testlerin gördüğü sınıflar
+      - name: AI ajanı girdisini hazırla
+        run: cp target/jacoco.exec target/jacoco-unit.exec
+
+      - name: AI ajanı girdisini kaydet
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-girdi-unit
+          path: |
+            backend/target/jacoco-unit.exec
+            backend/target/classes/
+          if-no-files-found: error
+
       - name: Test özetini yaz
         if: always()
         run: |
@@ -179,8 +192,18 @@ jobs:
         env:
           VITE_API_BASE_URL: http://localhost:8085/api
         run: |
-          rm -rf reports
-          npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+          rm -rf reports coverage
+          npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml \
+            --coverage.enabled --coverage.provider=v8 --coverage.reporter=json --coverage.reporter=lcov \
+            '--coverage.include=src/**/*.{ts,tsx}' '--coverage.exclude=src/**/*.{test,spec}.{ts,tsx}' \
+            '--coverage.exclude=src/test/**' '--coverage.exclude=src/**/*.d.ts'
+
+      - name: AI ajanı girdisini kaydet
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-girdi-frontend
+          path: frontend/coverage/coverage-final.json
+          if-no-files-found: error
 
       - name: Test özetini yaz
         if: always()
@@ -303,6 +326,13 @@ jobs:
 
       - name: Integration testleri çalıştır
         run: mvn -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: AI ajanı girdisini kaydet
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-girdi-integration
+          path: backend/target/jacoco.exec
+          if-no-files-found: error
 
       - name: Test özetini yaz
         if: always()
@@ -430,6 +460,10 @@ jobs:
     needs: integration-test
     runs-on: ubuntu-latest
 
+    outputs:
+      # "success" ya da "failure": AI Agent Test işinin kararına katılır
+      kesif: ${{ steps.kesif.outcome }}
+
     env:
       # Yerel ve Jenkins koşularından ayrı proje adı (bkz. e2e/README.md)
       E2E_PROJE: teamtime-e2e-gha-${{ github.run_id }}-${{ github.run_attempt }}
@@ -457,6 +491,22 @@ jobs:
 
       - name: E2E testlerini çalıştır
         run: bash run.sh test
+
+      # AI Agent Test'in ilk yarısı: ortam ayaktayken yapılmak zorunda. Kararı AI Agent Test işi verir.
+      - name: "AI Agent Test 1/2: keşif testleri (K6)"
+        id: kesif
+        continue-on-error: true
+        working-directory: .
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash ai-agent/ci.sh kesif
+
+      - name: Keşif sonucunu kaydet
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-girdi-kesif
+          path: ai-agent/target/rapor/kesif.*
+          if-no-files-found: ignore
 
       - name: Test özetini yaz
         if: always()
@@ -563,3 +613,162 @@ jobs:
       - name: E2E ortamını kapat ve verisini sil
         if: always()
         run: bash run.sh down
+
+  ai-agent-test:
+    name: AI Agent Test
+    needs: e2e-test
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read       # son başarılı koşunun ozet.json'unu indirmek için
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0    # karşılaştırma tabanı eski bir commit olabilir
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            ai-agent/pom.xml
+
+      - name: Unit Test çıktısını indir
+        uses: actions/download-artifact@v5
+        with:
+          name: ai-girdi-unit
+          path: backend/target
+
+      - name: Integration Test çıktısını indir
+        uses: actions/download-artifact@v5
+        with:
+          name: ai-girdi-integration
+          path: backend/target
+
+      - name: Frontend kapsamını indir
+        uses: actions/download-artifact@v5
+        with:
+          name: ai-girdi-frontend
+          path: frontend/coverage
+
+      - name: Keşif sonucunu indir
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: ai-girdi-kesif
+          path: ai-agent/target/rapor
+
+      # K2/K4 tabanı: son başarılı koşunun commit'i (yoksa push'tan önceki commit, o da yoksa HEAD~1).
+      # K3 tabanı: aynı koşunun ozet.json'u (yoksa K3 atlanır).
+      - name: Karşılaştırma tabanını bul
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_ONCESI: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          read -r kosu commit < <(gh run list --workflow ci.yml --branch main --event push --status success \
+            --limit 1 --json databaseId,headSha --jq '.[0] // empty | "\(.databaseId) \(.headSha)"') || true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            commit="$PUSH_ONCESI"
+          fi
+          echo "TABAN_COMMIT=${commit:-$PUSH_ONCESI}" >> "$GITHUB_ENV"
+          if [ -n "${kosu:-}" ] && gh run download "$kosu" -n ai-agent-raporu -D .onceki; then
+            echo "K3 tabanı: $kosu numaralı koşunun ozet.json'u"
+          else
+            echo "K3 tabanı bulunamadı; K3 atlanacak"
+          fi
+
+      - name: "AI Agent Test 2/2: kapsam ve test denetimi (K1-K6)"
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash ai-agent/ci.sh karar
+
+      - name: Keşif sonucunu karara kat
+        if: ${{ !cancelled() && needs.e2e-test.outputs.kesif != 'success' }}
+        run: |
+          echo "Keşif testleri başarısız (K6); ayrıntı: E2E Test işinin 'AI Agent Test 1/2' adımı."
+          exit 1
+
+      - name: İş özetini yaz
+        if: always()
+        run: bash ai-agent/ci.sh ozet >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ajan logunu kaydet
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-agent-log
+          path: ai-agent/target/log/karar.log
+          if-no-files-found: ignore
+
+      - name: Ajan raporunu kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-agent-raporu
+          path: ai-agent/target/rapor/
+          if-no-files-found: ignore
+
+  hata-analizi:
+    name: Hata Analizi
+    needs: [unit-test, frontend-test, integration-test, e2e-test, ai-agent-test]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true     # analiz hata verirse asıl sonucu değiştirmez
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: ai-agent/pom.xml
+
+      - name: Test raporlarını indir
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          pattern: '*-test-raporlari'
+          path: hata-girdi
+
+      - name: Frontend test raporunu indir
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: frontend-test-raporu
+          path: hata-girdi/frontend
+
+      - name: Ajan logunu indir
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: ai-agent-log
+          path: ai-agent/target/log
+
+      - name: Hata analizi
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HATA_KLASORLERI: hata-girdi
+        run: |
+          mkdir -p hata-girdi
+          bash ai-agent/ci.sh hata
+          if [ -f ai-agent/target/rapor/hata-analizi.md ]; then
+            head -n 60 ai-agent/target/rapor/hata-analizi.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Hata analizini kaydet
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: hata-analizi
+          path: ai-agent/target/rapor/hata-analizi.md
+          if-no-files-found: ignore

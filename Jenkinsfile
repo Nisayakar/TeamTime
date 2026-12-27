@@ -22,15 +22,36 @@ pipeline {
         timeout(time: 45, unit: 'MINUTES')
     }
 
+    // Aşamalar: Code Commit (Checkout) -> Build -> Unit -> Run -> Integration -> E2E -> AI Agent Test.
+    // Biri başarısız olursa sonrakiler koşulmaz; sonuçlar post bölümünde raporlanır.
     stages {
         stage('Checkout') {
             steps {
-                checkout scm
-                sh 'git log -1 --pretty=format:"Commit: %h%n%B"'
+                script {
+                    // Tam geçmiş çekilir (sığ klon yok): ajan son başarılı build'in commit'iyle karşılaştırır
+                    def scmBilgisi = checkout(scm)
+                    sh 'git log -1 --pretty=format:"Commit: %h%n%B"'
+
+                    // Aynı push hem webhook hem pollSCM ile iki build başlatabilir: ikincisi test etmeden biter.
+                    // Elle başlatılan build (Build Now) her zaman koşar.
+                    def onceki = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause') ? null
+                            : ayniCommitinBuildi(scmBilgisi.GIT_COMMIT)
+                    if (onceki) {
+                        def durum = onceki.result ? "test edildi (sonuç: ${onceki.result})" : 'test ediliyor'
+                        echo "Bu commit zaten #${onceki.number}'de ${durum}; bu build bir şey koşmadan bitiyor."
+                        currentBuild.description = "#${onceki.number} ile aynı commit"
+                        currentBuild.result = 'NOT_BUILT'
+                        env.TEKRAR = '1'
+                    } else {
+                        env.TEST_EDILEN_COMMIT = scmBilgisi.GIT_COMMIT
+                        env.TABAN_COMMIT = scmBilgisi.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: ''
+                    }
+                }
             }
         }
 
         stage('Build') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
             steps {
                 dir('backend') {
                     sh 'mvn -B clean package -DskipTests'
@@ -46,14 +67,24 @@ pipeline {
         }
 
         stage('Unit Test') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
             steps {
                 dir('backend') {
                     sh "mvn -B test -Dtest='com/teamtime/unit/**' -Dsurefire.failIfNoSpecifiedTests=false"
+                    // AI Agent Test aşaması için: Integration aşaması jacoco.exec'i siler
+                    sh 'cp target/jacoco.exec target/jacoco-unit.exec'
                 }
                 dir('frontend') {
                     // Testler frontend/.env olmadan da API adresine ihtiyaç duyar (.env.example ile aynı)
                     withEnv(['VITE_API_BASE_URL=http://localhost:8085/api']) {
-                        sh 'rm -rf reports && npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml'
+                        // Kapsam (coverage/) AI Agent Test aşamasında okunur
+                        sh '''
+                            rm -rf reports coverage
+                            npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml \\
+                                --coverage.enabled --coverage.provider=v8 --coverage.reporter=json --coverage.reporter=lcov \\
+                                '--coverage.include=src/**/*.{ts,tsx}' '--coverage.exclude=src/**/*.{test,spec}.{ts,tsx}' \\
+                                '--coverage.exclude=src/test/**' '--coverage.exclude=src/**/*.d.ts'
+                        '''
                     }
                 }
             }
@@ -69,6 +100,7 @@ pipeline {
         }
 
         stage('Run') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
             steps {
                 // E2E ortamı (teamtime-e2e-jenkins-<build>): kendi db, mailpit, backend, frontend ve selenium'u vardır.
                 // run.sh çalıştırma izni kaybetmiş olabilir; bash ile çağrılır.
@@ -81,6 +113,7 @@ pipeline {
         }
 
         stage('Integration Test') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
             environment {
                 SPRING_MAIL_HOST = 'localhost'
                 TEST_DB_NAME = 'teamtime_test'
@@ -118,6 +151,7 @@ pipeline {
         }
 
         stage('E2E Test') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
             environment {
                 // Tarayıcı (selenium) uygulamayı compose ağındaki adıyla açar; testler ise Jenkins'ten e2e-* adlarıyla bağlanır
                 E2E_BASE_URL = 'http://frontend'
@@ -155,24 +189,95 @@ pipeline {
                 }
             }
         }
+
+        stage('AI Agent Test') {
+            when { not { environment name: 'TEKRAR', value: '1' } }
+            environment {
+                ONCEKI_OZET = '.onceki/ozet.json'
+            }
+            steps {
+                // K3 tabanı: son başarılı build'in arşivlenmiş ozet.json'u (yoksa K3 atlanır)
+                copyArtifacts projectName: env.JOB_NAME, selector: lastSuccessful(), optional: true,
+                        filter: 'ai-agent/target/rapor/ozet.json', target: '.onceki', flatten: true
+                script {
+                    // Testler yeniden koşulmaz. E2E ortamı hâlâ ayakta (post'ta silinir).
+                    // Anahtar yalnızca bu adıma verilir; boşsa ajan LLM'siz çalışır.
+                    def kesif = 0
+                    def karar = 0
+                    withCredentials([string(credentialsId: 'gemini-api-key', variable: 'GEMINI_API_KEY')]) {
+                        kesif = sh(returnStatus: true, script: 'bash ai-agent/ci.sh kesif')
+                        karar = sh(returnStatus: true, script: 'bash ai-agent/ci.sh karar')
+                    }
+                    if (kesif != 0 || karar != 0) {
+                        def nedenler = []
+                        if (karar != 0) { nedenler << 'kapsam/test kuralları (K1-K6)' }
+                        if (kesif != 0) { nedenler << 'keşif testleri (K6)' }
+                        error("AI Agent Test başarısız: ${nedenler.join(' ve ')}. Ayrıntı: build sayfasında 'AI Agent Raporu'.")
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'ai-agent/target/rapor/**', allowEmptyArchive: true
+                    publishHTML(target: [reportName: 'AI Agent Raporu', reportDir: 'ai-agent/target/rapor',
+                            reportFiles: 'rapor.html', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
+                }
+            }
+        }
     }
 
     post {
-        always {
-            // Başarılı, başarısız veya iptal: bu build'in E2E ortamı (konteynerler, ağ, volume) silinir;
-            // başka koşuların ortamına dokunulmaz. Ağ silinebilsin diye önce Jenkins ağdan ayrılır.
-            sh '''
-                docker network disconnect -f "${E2E_PROJE}_default" "$(hostname)" 2>/dev/null || true
-                if [ -f e2e/run.sh ]; then
-                    bash e2e/run.sh down        # yalnızca bu build'in kurduğu ortam
-                fi
-            '''
+        // Sıra: failure (E2E ortamı henüz ayakta, logu okunabilir), sonra cleanup.
+        failure {
+            script {
+                // Hata analizi build sonucunu değiştirmez ve asıl hatayı gizlemez
+                try {
+                    timeout(time: 10, unit: 'MINUTES') {
+                        sh '''
+                            mkdir -p ai-agent/target/log
+                            docker logs --tail 200 "${E2E_PROJE}-backend-1" > ai-agent/target/log/backend.log 2>&1 \\
+                                || rm -f ai-agent/target/log/backend.log
+                        '''
+                        withCredentials([string(credentialsId: 'gemini-api-key', variable: 'GEMINI_API_KEY')]) {
+                            sh 'bash ai-agent/ci.sh hata'
+                        }
+                    }
+                    archiveArtifacts artifacts: 'ai-agent/target/rapor/hata-analizi.md', allowEmptyArchive: true
+                } catch (Exception e) {
+                    echo "Hata analizi yapılamadı: ${e.getClass().simpleName}"
+                }
+            }
         }
         cleanup {
-            // Yukarıdaki temizlik hata verse bile çalışma alanı silinir
-            cleanWs()
+            // Başarılı, başarısız veya iptal: bu build'in E2E ortamı (konteynerler, ağ, volume) silinir;
+            // başka koşuların ortamına dokunulmaz. Ağ silinebilsin diye önce Jenkins ağdan ayrılır.
+            script {
+                try {
+                    sh '''
+                        docker network disconnect -f "${E2E_PROJE}_default" "$(hostname)" 2>/dev/null || true
+                        if [ -f e2e/run.sh ]; then
+                            bash e2e/run.sh down        # yalnızca bu build'in kurduğu ortam
+                        fi
+                    '''
+                } finally {
+                    // Yukarıdaki temizlik hata verse bile çalışma alanı silinir
+                    cleanWs()
+                }
+            }
         }
     }
+}
+
+// Aynı commit'i test eden (ya da etmiş) önceki build; yoksa null. İptal edilen build sayılmaz.
+def ayniCommitinBuildi(String commit) {
+    def b = currentBuild.previousBuild
+    for (int i = 0; b != null && i < 10; i++) {
+        if (b.result != 'ABORTED' && b.buildVariables?.get('TEST_EDILEN_COMMIT') == commit) {
+            return b
+        }
+        b = b.previousBuild
+    }
+    return null
 }
 
 // Test başarısız olunca Maven jacoco raporuna ulaşmadan durur; rapor burada ayrıca üretilir.
@@ -183,6 +288,8 @@ def yayinlaKapsam(String kimlik, String ad) {
     recordCoverage(
         id: "${kimlik}-kapsam",
         name: ad,
-        tools: [[parser: 'JACOCO', pattern: 'backend/target/site/jacoco/jacoco.xml']]
+        tools: [[parser: 'JACOCO', pattern: 'backend/target/site/jacoco/jacoco.xml']],
+        // Kaynaklar depo kökünde değil backend altında; verilmezse "Source file ... not found" yazar
+        sourceDirectories: [[path: 'backend/src/main/java']]
     )
 }

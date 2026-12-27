@@ -30,6 +30,12 @@ export E2E_PROJE=teamtime-e2e-ajan E2E_FRONTEND_PORT=3200 E2E_MAILPIT_PORT=8126 
 bash e2e/run.sh up
 ```
 
+## Pipeline'da keşif testleri
+
+"AI Agent Test" aşamasının keşif adımı (`bash ai-agent/ci.sh kesif`) Selenium testlerinden sonra, ortam
+silinmeden önce aynı ortama istek atar (Jenkins'te `e2e-frontend`, `e2e-mailpit` adlarıyla; Actions'ta E2E
+işinin içinde). Ayrıntı: `ai-agent/README.md`.
+
 Aynı çalışma kopyasında iki `test` koşusu aynı `target/` klasörünü kullanır; aynı anda çalıştırmayın.
 
 ## Geride kalan ortamlar

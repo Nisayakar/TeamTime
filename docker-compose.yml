@@ -95,6 +95,10 @@ services:
     # ve main'e yazma yetkisi güvenilir kişilerle sınırlı tutulmalıdır.
     group_add:
       - "${DOCKER_GID:-0}"
+    # Gemini anahtarı ortam değişkeni olarak verilmez (her build adımı görürdü); /run/secrets altına
+    # konur, JCasC oradan "gemini-api-key" credential'ını oluşturur.
+    secrets:
+      - GEMINI_API_KEY
     volumes:
       - jenkins_home:/var/jenkins_home
       # E2E aşaması (teamtime-e2e ortamı) ve ileride deploy için
@@ -117,6 +121,11 @@ services:
       - --traffic-policy-file=/etc/ngrok/policy.yml
     volumes:
       - ./ngrok/policy.yml:/etc/ngrok/policy.yml:ro
+
+secrets:
+  # .env'deki değerden; boş olabilir ama satır .env'de bulunmalıdır (bkz. .env.example)
+  GEMINI_API_KEY:
+    environment: GEMINI_API_KEY
 
 volumes:
   db-data:

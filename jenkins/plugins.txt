@@ -8,3 +8,6 @@ junit
 coverage
 timestamper
 ws-cleanup
+credentials-binding
+copyartifact
+htmlpublisher
