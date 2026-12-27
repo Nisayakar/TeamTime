@@ -271,19 +271,6 @@ public class NotificationService {
         }
     }
 
-    private String roleLabel(String role) {
-        if (role == null) {
-            return "Üye";
-        }
-
-        return switch (role.trim().toUpperCase(Locale.ROOT)) {
-            case "OWNER" -> "Sahip";
-            case "ADMIN" -> "Yönetici";
-            case "MEMBER" -> "Üye";
-            default -> role;
-        };
-    }
-
     private void notifyTaskManagers(
             Team team,
             Long taskId,
