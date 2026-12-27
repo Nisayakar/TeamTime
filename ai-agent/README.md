@@ -15,10 +15,71 @@ bash ai-agent/run.sh ajan --llm-yok   # yalnizca ajan, mevcut raporlarla
 Gerekenler: JDK 21, Maven, Node, git. Integration testleri icin `docker compose up -d db`
 (ayri `teamtime_agent_test` veritabani kullanilir).
 
-Secenekler: `--karsilastir <ref>` (varsayilan `HEAD~1`), `--kati`, `--kurallar K1,K4`, `--llm-yok`,
+Secenekler: `--karsilastir <ref>` (varsayilan `HEAD~1`; ref bulunamazsa yine `HEAD~1`), `--kati`, `--kurallar K1,K4`, `--llm-yok`,
 `--onceki <ozet.json>`, `--cikti <klasor>`.
 
 Cikti: `ai-agent/target/rapor/` altinda `rapor.md`, `rapor.html`, `ozet.json`.
+
+## Pipeline'da: "AI Agent Test" asamasi
+
+Jenkins (`Jenkinsfile`) ve GitHub Actions (`.github/workflows/ci.yml`) E2E testlerinden sonra `ci.sh` ile
+ajani `--kati` modunda calistirir. K1-K6'dan biri kalirsa pipeline kirmizi olur. Testler yeniden kosulmaz.
+
+| Adim | Komut | Girdi |
+|---|---|---|
+| 1/2 kesif (K6) | `bash ai-agent/ci.sh kesif` | ayaktaki E2E ortami (Actions'ta E2E isinin icinde) |
+| 2/2 kapi (K1-K6) | `bash ai-agent/ci.sh karar` | `backend/target/jacoco-unit.exec` (Unit), `backend/target/jacoco.exec` (Integration), `backend/target/classes`, `frontend/coverage/` (Unit) |
+| hata analizi | `bash ai-agent/ci.sh hata` | yalnizca pipeline basarisizsa; sonucu degistirmez |
+
+Karsilastirma tabani:
+
+- **K2 ve K4:** son basarili build'in commit'i (`TABAN_COMMIT`); tek push'taki butun commit'ler denetlenir.
+  Jenkins: `GIT_PREVIOUS_SUCCESSFUL_COMMIT`. Actions: main'deki son basarili kosunun commit'i (PR'da hedef dalin
+  ucu; kosu yoksa `github.event.before`). Bulunamazsa `HEAD~1`.
+- **K3:** ayni build'in `ozet.json`'u (`ONCEKI_OZET`). Yoksa (ilk build) K3 atlanir ve raporda yazar.
+
+LLM karara katilmaz. `GEMINI_API_KEY` yoksa ajan LLM'siz calisir; LLM hata verirse rapora not dusulur; ajan
+`LLM_SURESI` (kesif ve hata analizi 300 sn) ya da `KARAR_LLM_SURESI` (kapi 150 sn) icinde bitmezse LLM'siz
+yeniden calistirilir. Anahtar Jenkins'te `.env` ->
+`/run/secrets` -> `gemini-api-key` credential'i (yalnizca ajan adiminda, logda maskeli), Actions'ta
+`secrets.GEMINI_API_KEY`.
+
+Raporlar: Jenkins build sayfasinda **AI Agent Raporu** ve artifact'lar (`rapor.html`, `rapor.md`, `ozet.json`,
+`kesif.md`, `hata-analizi.md`); Actions'ta `ai-agent-raporu` artifact'i ve is ozeti.
+
+## Kapsam dususu (K3)
+
+Onceki kosuyla iki duzeyde karsilastirilir. Her ikisinde de ihlal icin yuzdenin dusmesi **ve kapsanmayan
+sayisinin artmasi** gerekir.
+
+| Duzey | Ne karsilastirilir | Tolerans |
+|---|---|---|
+| Metot (backend), dosya (frontend) | komut ve dal; toplam ve yalniz unit (frontend: satir ve fonksiyon) | yok |
+| Toplam yuzdeler | tum siniflar, onemli paketler, unit, frontend | 1 puan |
+
+- Testi silinip kodu kalan metotta kapsanmayan komut ya da dal sayisi artar: metot duzeyinde hemen yakalanir.
+- Kod testleriyle birlikte kaldirilinca kapsanmayan sayisi artmaz, yalnizca oranlar kayar: ihlal degildir.
+  Artik var olmayan (ya da yeni eklenen) metot ve dosyalar tek tek karsilastirilmaz; yeni kod K2'nin isidir.
+- Tolerans yalnizca toplamlar icindir: tek tek karsilastirilmayan yerlerdeki (veri siniflari, kurucular)
+  kucuk oynamalar pipeline'i durdurmasin.
+
+Olcum ayni kodda kosudan kosuya degismiyor (iki unit ve iki integration kosusunda 1149 metodun sayaclari,
+uc frontend kosusunda 65 dosya ayni); bu yuzden metot duzeyinde tolerans gerekmiyor.
+
+## Bilerek silinen testler (K4)
+
+`kabul-edilen-test-silmeleri.txt` dosyasina `test kimligi | gerekce` yazilir; kimlik K4 ihlalinde yazdigi
+gibidir:
+
+```
+backend/src/test/java/com/teamtime/unit/OrnekServiceTests#ornekTest | Ozellik kaldirildi
+frontend/src/pages/Ornek.test.tsx#dugme gorunur | Dugme tasarimdan cikarildi
+```
+
+Yalnizca o turda gercekten silinen ya da devre disi birakilan testler icin gecerlidir; raporda ayri bolumde
+gorunur. Eslesmeyen satir uyari verir. Gerekce **yalnizca K4'u** kapatir: **kodu duran** bir metodun kapsami
+dusuyorsa K3 (ve metodun unit testi kalmadiysa K5) yine uygulanir. Yani bir testi kaldirmak icin ayni kodu
+calistiran baska bir test bulunmali ya da kod da kaldirilmalidir. Yeniden adlandirma da silme sayilir.
 
 ## Test acigi nasil yakalanir
 

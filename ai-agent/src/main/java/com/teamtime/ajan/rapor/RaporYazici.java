@@ -44,6 +44,10 @@ public final class RaporYazici {
                 v.degisenTestEdilmemis().stream().map(d -> List.of(d.id(), d.yer(), d.tur(), d.aciklama())).toList()));
         b.add(tablo("Silinen ya da devre disi birakilan testler", "", List.of("Test", "Durum"),
                 v.testDegisiklikleri().stream().map(d -> List.of(d.test(), d.tur())).toList()));
+        b.add(tablo("Gerekcesi kabul edilen test silmeleri",
+                "ai-agent/kabul-edilen-test-silmeleri.txt ile bilincli kabul edildi; K4'e girmez.",
+                List.of("Test", "Durum", "Gerekce"),
+                v.kabulEdilenSilmeler().stream().map(k -> List.of(k.test(), k.tur(), k.gerekce())).toList()));
         b.add(tablo("Onceki kosuya gore kapsami dusenler", "", List.of("Dusus"),
                 v.gerileyenler() == null ? List.of() : v.gerileyenler().stream().map(List::of).toList()));
         b.add(metotTablosu("Hic kapsanmayan onemli metotlar", v.hicKapsanmayan()));
@@ -148,7 +152,7 @@ public final class RaporYazici {
                 s.append("<p><em>Kayit yok.</em></p>\n");
                 continue;
             }
-            s.append("<table><tr>");
+            s.append("<table border=\"1\" cellpadding=\"4\"><tr>");
             b.sutunlar().forEach(k -> s.append("<th>").append(htmlKacis(k)).append("</th>"));
             s.append("</tr>\n");
             for (List<String> satir : b.satirlar()) {

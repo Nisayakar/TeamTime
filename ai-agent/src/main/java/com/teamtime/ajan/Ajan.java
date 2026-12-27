@@ -95,12 +95,7 @@ public final class Ajan {
         }
 
         GitFarki git = new GitFarki(kok);
-        boolean gitTamam = git.gecerli(ayar.karsilastirma());
-        if (!gitTamam) {
-            uyarilar.add("Git karsilastirma noktasi bulunamadi: " + ayar.karsilastirma()
-                    + " (degisen kod ve silinen test denetimi yalnizca HEAD'e gore)");
-        }
-        String referans = gitTamam ? ayar.karsilastirma() : "HEAD";
+        String referans = karsilastirmaNoktasi(git);
         boolean depo = git.gecerli(referans);
 
         Optional<FrontendKapsami> frontend = new FrontendKapsamOkuyucu().oku(kok.resolve("frontend/coverage"));
@@ -126,14 +121,17 @@ public final class Ajan {
             String unitDurumu = u == null ? "olculmedi" : u.durum().ad();
             m.endpointler().forEach(e -> uclar.add(
                     new RaporVerisi.Uc(e.httpMetodu(), e.yol(), m.kimlik(), k.durum().ad(), unitDurumu)));
-            if (filtre.grup(m) != FiltreKurallari.Grup.ONEMLI || k.durum() == Durum.BILINMIYOR || kapsamDisi(m)) {
+            FiltreKurallari.Grup grup = filtre.grup(m);
+            if (grup == FiltreKurallari.Grup.YOK_SAY || k.durum() == Durum.BILINMIYOR || kapsamDisi(m)) {
+                continue;
+            }
+            // K3 izi listelerden genistir: onemli paketler disindaki metotlar da tek tek karsilastirilir
+            izler.put(m.kimlik(), iz(k, u));
+            if (grup != FiltreKurallari.Grup.ONEMLI) {
                 continue;
             }
             RaporVerisi.Satir satir = new RaporVerisi.Satir(m.kimlik(), yer(m), k.durum().ad(), unitDurumu,
                     k.komut().yuzde());
-            double yuzde = k.durum() == Durum.RAPORDA_YOK ? 0 : k.komut().yuzde();
-            izler.put(m.kimlik(), new RaporVerisi.Iz(yuzde, u == null ? null
-                    : u.durum() == Durum.RAPORDA_YOK || u.durum() == Durum.BILINMIYOR ? 0 : u.komut().yuzde()));
             if (k.durum().testEdilmemis()) {
                 hic.add(satir);
                 aday(m, "hic kapsanmiyor");
@@ -160,8 +158,23 @@ public final class Ajan {
         }
         surefireDenetimi();
 
-        Map<String, Map<String, Double>> yuzdeler = yuzdeler(toplam, unit, frontend.orElse(null));
-        List<String> gerileyen = gerileyenler(izler, yuzdeler);
+        // Gerekcesi yazilmis silmeler K4'u dusurmez, raporda ayri gorunur
+        KabulEdilenSilmeler.Ayrim silmeler = null;
+        if (testDegisiklikleri != null) {
+            silmeler = KabulEdilenSilmeler.oku(kok).ayir(testDegisiklikleri);
+            silmeler.uyarilar().forEach(uyarilar::add);
+        }
+
+        // Frontend'de metot yerine dosya karsilastirilir (satir ve fonksiyon sayaclari)
+        frontend.ifPresent(f -> f.dosyalar().forEach(
+                d -> izler.put(d.yol(), new RaporVerisi.Iz(d.satir(), d.fonksiyon(), null, null))));
+
+        Map<String, Map<String, Sayac>> sayaclar = sayaclar(toplam, unit, frontend.orElse(null));
+        Map<String, Map<String, Double>> yuzdeler = yuzdeler(sayaclar);
+        List<String> gerileyen = gerileyenler(izler, sayaclar);
+        if (gerileyen == null) {
+            uyarilar.add("K3 atlandi: karsilastirilacak onceki kosu (ozet.json) yok.");
+        }
 
         LlmYorumlayici.Sonuc llm = new LlmYorumlayici(saglayicilar(java.time.Duration.ofSeconds(60))).yorumla(adaylar);
 
@@ -183,16 +196,17 @@ public final class Ajan {
                 toplam == null ? null : hic.stream().map(RaporVerisi.Satir::id).toList(),
                 degisen == null || toplam == null ? null : degisen.stream().map(d -> d.id() + " - " + d.aciklama()).toList(),
                 gerileyen,
-                testDegisiklikleri == null ? null
-                        : testDegisiklikleri.stream().map(d -> d.test() + " (" + d.tur() + ")").toList(),
+                silmeler == null ? null
+                        : silmeler.gerekcesiz().stream().map(d -> d.test() + " (" + d.tur() + ")").toList(),
                 unit == null ? null : unitsiz.stream().map(RaporVerisi.Satir::id).toList(),
                 kesifSonucu == null ? null : kesifSonucu.ihlaller()));
 
         RaporVerisi veri = new RaporVerisi(
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
-                ayar.karsilastirma(), uyarilar, yuzdeler, hic, kismen, unitsiz,
+                referans, uyarilar, yuzdeler, sayaclar, hic, kismen, unitsiz,
                 degisen == null ? List.of() : degisen, uclar,
-                testDegisiklikleri == null ? List.of() : testDegisiklikleri, gerileyen, frontendBolumu(frontend),
+                silmeler == null ? List.of() : silmeler.gerekcesiz(),
+                silmeler == null ? List.of() : silmeler.kabulEdilen(), gerileyen, frontendBolumu(frontend),
                 new RaporVerisi.Llm(llm.kullanilan(), llmNotlari, llm.gonderilmeyen(), llm.yorumlar()),
                 kurallar, izler, gereksinim, kesifSonucu);
         new RaporYazici().yaz(ayar.cikti(), veri);
@@ -201,6 +215,17 @@ public final class Ajan {
         int kod = kapi.cikisKodu(kurallar, ayar.kati(), ayar.kurallar());
         // Kati modda olcum yapilamamasi basari sayilmaz
         return ayar.kati() && toplam == null ? 1 : kod;
+    }
+
+    /** Verilen taban yoksa (ilk build, force push, sifir SHA) HEAD~1, o da yoksa HEAD. */
+    private String karsilastirmaNoktasi(GitFarki git) {
+        String istenen = ayar.karsilastirma().isBlank() ? "HEAD~1" : ayar.karsilastirma();
+        if (git.gecerli(istenen)) {
+            return istenen;
+        }
+        String yedek = git.gecerli("HEAD~1") ? "HEAD~1" : "HEAD";
+        uyarilar.add("Git karsilastirma noktasi bulunamadi: " + istenen + " (" + yedek + " kullanildi)");
+        return yedek;
     }
 
     int gereksinimUret() throws IOException {
@@ -235,7 +260,8 @@ public final class Ajan {
         if (!Files.isRegularFile(dosya)) {
             return null;
         }
-        LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
+        // Bilgi amacli bir bolum: pipeline'i dakikalarca bekletmesin (yanit yoksa anahtar kelimeyle eslestirilir)
+        LlmZinciri llm = new LlmZinciri(saglayicilar(java.time.Duration.ofSeconds(90)));
         GereksinimEslestirici.Sonuc sonuc = new GereksinimEslestirici()
                 .eslestir(GereksinimDosyasi.oku(dosya), TestListesi.topla(ayar.kok()), llm,
                         new EslesmeOnbellegi(ayar.kok().resolve(EslesmeOnbellegi.YOL)));
@@ -259,7 +285,8 @@ public final class Ajan {
                 dolu("E2E_ADMIN_EMAIL", "e2e-admin@teamtime.local"), ortam.get("E2E_ADMIN_PASSWORD"));
         // Onceki kosunun sonucu, bu kosu yarida kalirsa gecerli sanilmasin
         Files.deleteIfExists(ayar.cikti().resolve("kesif.json"));
-        LlmZinciri llm = new LlmZinciri(saglayicilar(UZUN_ISTEK));
+        // Senaryolar yalnizca uyaridir; yanit vermeyen model asamayi (ci.sh LLM_SURESI) asacak kadar bekletmesin
+        LlmZinciri llm = new LlmZinciri(saglayicilar(java.time.Duration.ofSeconds(75)));
         KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()), llm)
                 .calistir(ayar.kok());
         sonuc.notlar().add(tasima.ozet() + "; yanit veren model: "
@@ -504,8 +531,17 @@ public final class Ajan {
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 
-    private Map<String, Map<String, Double>> yuzdeler(JacocoRaporu toplam, JacocoRaporu unit, FrontendKapsami frontend) {
-        Map<String, Map<String, Double>> sonuc = new LinkedHashMap<>();
+    private static RaporVerisi.Iz iz(MetotKapsami k, MetotKapsami u) {
+        return new RaporVerisi.Iz(komut(k), k.dal(), u == null ? null : komut(u), u == null ? null : u.dal());
+    }
+
+    /** Raporda olmayan metot "hic kapsanmiyor" sayilir (bos sayac %100 gorunurdu). */
+    private static Sayac komut(MetotKapsami k) {
+        return k.durum() == Durum.RAPORDA_YOK || k.durum() == Durum.BILINMIYOR ? new Sayac(1, 0) : k.komut();
+    }
+
+    private Map<String, Map<String, Sayac>> sayaclar(JacocoRaporu toplam, JacocoRaporu unit, FrontendKapsami frontend) {
+        Map<String, Map<String, Sayac>> sonuc = new LinkedHashMap<>();
         if (toplam != null) {
             sonuc.put("backend - tum siniflar", tumu(toplam));
             sonuc.put("backend - onemli paketler", onemli(toplam));
@@ -514,24 +550,34 @@ public final class Ajan {
             sonuc.put("backend unit - onemli paketler", onemli(unit));
         }
         if (frontend != null) {
-            Map<String, Double> f = new LinkedHashMap<>();
-            f.put("satir", frontend.satirToplami().yuzde());
-            f.put("metot", frontend.fonksiyonToplami().yuzde());
+            Map<String, Sayac> f = new LinkedHashMap<>();
+            f.put("satir", frontend.satirToplami());
+            f.put("metot", frontend.fonksiyonToplami());
             sonuc.put("frontend", f);
         }
         return sonuc;
     }
 
-    private static Map<String, Double> tumu(JacocoRaporu r) {
-        Map<String, Double> y = new LinkedHashMap<>();
-        y.put("komut", r.toplamlar().getOrDefault("INSTRUCTION", Sayac.BOS).yuzde());
-        y.put("dal", r.toplamlar().getOrDefault("BRANCH", Sayac.BOS).yuzde());
-        y.put("satir", r.toplamlar().getOrDefault("LINE", Sayac.BOS).yuzde());
-        y.put("metot", r.toplamlar().getOrDefault("METHOD", Sayac.BOS).yuzde());
+    private static Map<String, Map<String, Double>> yuzdeler(Map<String, Map<String, Sayac>> sayaclar) {
+        Map<String, Map<String, Double>> sonuc = new LinkedHashMap<>();
+        sayaclar.forEach((olcum, turler) -> {
+            Map<String, Double> y = new LinkedHashMap<>();
+            turler.forEach((tur, sayac) -> y.put(tur, sayac.yuzde()));
+            sonuc.put(olcum, y);
+        });
+        return sonuc;
+    }
+
+    private static Map<String, Sayac> tumu(JacocoRaporu r) {
+        Map<String, Sayac> y = new LinkedHashMap<>();
+        y.put("komut", r.toplamlar().getOrDefault("INSTRUCTION", Sayac.BOS));
+        y.put("dal", r.toplamlar().getOrDefault("BRANCH", Sayac.BOS));
+        y.put("satir", r.toplamlar().getOrDefault("LINE", Sayac.BOS));
+        y.put("metot", r.toplamlar().getOrDefault("METHOD", Sayac.BOS));
         return y;
     }
 
-    private Map<String, Double> onemli(JacocoRaporu r) {
+    private Map<String, Sayac> onemli(JacocoRaporu r) {
         Sayac komut = Sayac.BOS;
         Sayac dal = Sayac.BOS;
         Sayac satir = Sayac.BOS;
@@ -547,16 +593,24 @@ public final class Ajan {
                 metot = metot.topla(m.komut().kapsanan() == 0 ? new Sayac(1, 0) : new Sayac(0, 1));
             }
         }
-        Map<String, Double> y = new LinkedHashMap<>();
-        y.put("komut", komut.yuzde());
-        y.put("dal", dal.yuzde());
-        y.put("satir", satir.yuzde());
-        y.put("metot", metot.yuzde());
+        Map<String, Sayac> y = new LinkedHashMap<>();
+        y.put("komut", komut);
+        y.put("dal", dal);
+        y.put("satir", satir);
+        y.put("metot", metot);
         return y;
     }
 
-    /** null: karsilastirilacak onceki kosu yok. Yeni metotlar K2'nin isidir, burada sayilmaz. */
-    private List<String> gerileyenler(Map<String, RaporVerisi.Iz> izler, Map<String, Map<String, Double>> yuzdeler)
+    /** Toplam yuzdelerde bu kadar puanlik dusus tek basina ihlal degildir. */
+    private static final double TOPLAM_TOLERANSI = 1.0;
+
+    /**
+     * K3. Metot (frontend'de dosya) bazinda katidir, toplamlarda toleranslidir. Artik var olmayan metotlar
+     * karsilastirilmaz; yeni metotlar K2'nin isidir.
+     *
+     * @return null: karsilastirilacak onceki kosu yok
+     */
+    private List<String> gerileyenler(Map<String, RaporVerisi.Iz> izler, Map<String, Map<String, Sayac>> sayaclar)
             throws IOException {
         if (!Files.isRegularFile(ayar.onceki())) {
             return null;
@@ -568,27 +622,46 @@ public final class Ajan {
             uyarilar.add("Onceki kosu dosyasi okunamadi, karsilastirma yapilmadi.");
             return null;
         }
+        if (!onceki.has("sayaclar")) {
+            uyarilar.add("Onceki kosu dosyasi eski bicimde, karsilastirma yapilmadi.");
+            return null;
+        }
         List<String> sonuc = new ArrayList<>();
         izler.forEach((id, iz) -> {
             JsonNode eski = onceki.path("metotlar").path(id);
-            if (!ayar.yalnizUnit()) {
-                dusus(sonuc, id, "toplam", eski.path("komutYuzdesi"), iz.komutYuzdesi());
+            boolean dosya = id.startsWith("frontend/");
+            if (!ayar.yalnizUnit() || dosya) {
+                dusus(sonuc, id, dosya ? "satir" : "toplam komut", eski.path("komut"), iz.komut(), 0);
+                dusus(sonuc, id, dosya ? "fonksiyon" : "toplam dal", eski.path("dal"), iz.dal(), 0);
             }
-            dusus(sonuc, id, "unit", eski.path("unitYuzdesi"), iz.unitYuzdesi());
+            dusus(sonuc, id, "unit komut", eski.path("unitKomut"), iz.unitKomut(), 0);
+            dusus(sonuc, id, "unit dal", eski.path("unitDal"), iz.unitDal(), 0);
         });
-        yuzdeler.forEach((olcum, degerler) -> {
+        sayaclar.forEach((olcum, turler) -> {
             // Unit modunda "backend - ..." olcumleri integration'li kosuyla karsilastirilamaz
             if (!ayar.yalnizUnit() || !olcum.startsWith("backend -")) {
-                degerler.forEach((tur, deger) ->
-                        dusus(sonuc, olcum, tur, onceki.path("yuzdeler").path(olcum).path(tur), deger));
+                turler.forEach((tur, yeni) -> dusus(sonuc, olcum, tur,
+                        onceki.path("sayaclar").path(olcum).path(tur), yeni, TOPLAM_TOLERANSI));
             }
         });
         return sonuc;
     }
 
-    private static void dusus(List<String> sonuc, String ad, String tur, JsonNode eski, Double yeni) {
-        if (eski.isNumber() && yeni != null && yeni < eski.asDouble() - 0.05) {
-            sonuc.add(String.format(Locale.ROOT, "%s [%s]: %%%.1f -> %%%.1f", ad, tur, eski.asDouble(), yeni));
+    /**
+     * Ihlal icin iki kosul birden gerekir: yuzde toleranstan fazla dusmus VE kapsanmayan sayisi artmis (ya da
+     * hicbir sey kapsanmiyor). Testi silinip kodu kalan metotta kapsanmayan sayisi mutlaka artar; kod
+     * testleriyle birlikte kaldirildiginda ise artmaz, yalnizca oran kayar.
+     */
+    private static void dusus(List<String> sonuc, String ad, String tur, JsonNode eski, Sayac yeni,
+                              double tolerans) {
+        if (!eski.has("kapsanan") || yeni == null) {
+            return;
+        }
+        Sayac once = new Sayac(eski.path("kacirilan").asInt(), eski.path("kapsanan").asInt());
+        boolean yuzdeDustu = yeni.yuzde() < once.yuzde() - tolerans - 0.05;
+        if (yuzdeDustu && (yeni.kacirilan() > once.kacirilan() || yeni.kapsanan() == 0)) {
+            sonuc.add(String.format(Locale.ROOT, "%s [%s]: %%%.1f -> %%%.1f (kapsanmayan %d -> %d)",
+                    ad, tur, once.yuzde(), yeni.yuzde(), once.kacirilan(), yeni.kacirilan()));
         }
     }
 
@@ -613,6 +686,7 @@ public final class Ajan {
 
     private void konsol(RaporVerisi v) {
         System.out.println("=== TeamTime test acigi ajani ===");
+        System.out.println("Karsilastirma noktasi: " + v.karsilastirma());
         v.uyarilar().forEach(u -> System.out.println("UYARI: " + u));
         v.yuzdeler().forEach((ad, y) -> System.out.println("Kapsam " + ad + ": " + y));
         liste("Hic kapsanmayan onemli metotlar", v.hicKapsanmayan().stream().map(s -> s.id() + "  (" + s.yer() + ")"));
@@ -620,7 +694,10 @@ public final class Ajan {
                 v.unitTestiOlmayan().stream().map(s -> s.id() + "  (" + s.yer() + ")"));
         liste("Bu commit'te eklenen test edilmemis kod",
                 v.degisenTestEdilmemis().stream().map(d -> "[" + d.tur() + "] " + d.id() + " - " + d.aciklama()));
-        liste("Silinen/devre disi testler", v.testDegisiklikleri().stream().map(d -> d.tur() + ": " + d.test()));
+        liste("Silinen/devre disi testler (gerekcesiz)",
+                v.testDegisiklikleri().stream().map(d -> d.tur() + ": " + d.test()));
+        liste("Gerekcesi kabul edilen test silmeleri",
+                v.kabulEdilenSilmeler().stream().map(k -> k.tur() + ": " + k.test() + " - " + k.gerekce()));
         liste("Kapsami dusenler", v.gerileyenler() == null ? Stream.of() : v.gerileyenler().stream());
         System.out.println("Kismen kapsanan onemli metot: " + v.kismen().size());
         if (v.gereksinim() != null) {

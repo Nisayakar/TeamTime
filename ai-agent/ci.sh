@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# "AI Agent Test" asamasi. Jenkins, GitHub Actions ve yerel kosu ayni komutlari kullanir.
+# Testleri yeniden kosmaz; onceki asamalarin biraktigi raporlari okur:
+#   backend/target/jacoco-unit.exec   Unit Test asamasi
+#   backend/target/jacoco.exec        Integration Test asamasi
+#   backend/target/classes            derlenmis siniflar
+#   frontend/coverage/                Unit Test asamasi (vitest)
+#
+#   ci.sh kesif   ayaktaki E2E ortamina kesif testleri (K6)
+#   ci.sh karar   K1-K6 kapisi; ihlalde cikis kodu 1. kesif.json varsa K6 da girer
+#                   TABAN_COMMIT  son basarili build'in commit'i (bos ya da bulunamazsa HEAD~1)
+#                   ONCEKI_OZET   son basarili build'in ozet.json'u (yoksa K3 atlanir)
+#   ci.sh ozet    rapor.md'nin kisa hali (GitHub Actions is ozeti icin)
+#   ci.sh hata    hata analizi; pipeline sonucunu degistirmez, her zaman 0 doner
+#
+# GEMINI_API_KEY yoksa LLM'siz calisir. Karari yalnizca deterministik kurallar verir.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+RAPOR=ai-agent/target/rapor
+LOG=ai-agent/target/log
+LLM_SURESI="${LLM_SURESI:-300}"     # ajan bu surede bitmezse LLM'siz yeniden calistirilir
+KARAR_LLM_SURESI="${KARAR_LLM_SURESI:-150}"   # kapi: karar LLM'e bagli degil, yavas model beklenmez
+mkdir -p "$RAPOR" "$LOG"
+
+LLM=()
+if [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${OLLAMA_URL:-}" ]; then
+  LLM=(--llm-yok)
+fi
+
+# Anahtar Maven'a verilmez, yalnizca ajan surecine
+derle() { env -u GEMINI_API_KEY mvn -B -q -f ai-agent/pom.xml -DskipTests package; }
+
+ajan() {
+  local kod=0
+  timeout "$LLM_SURESI" java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar "$@" ${LLM[@]+"${LLM[@]}"} || kod=$?
+  if [ "$kod" = 124 ] && [ -z "${LLM[*]-}" ]; then
+    echo "UYARI: LLM yaniti ${LLM_SURESI} sn icinde tamamlanmadi; ajan LLM'siz yeniden calistiriliyor."
+    kod=0
+    java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar "$@" --llm-yok || kod=$?
+  fi
+  return "$kod"
+}
+
+kesif() {
+  echo "=== AI Agent Test 1/2: kesif testleri (K6), ayaktaki E2E ortami ==="
+  local kod=0
+  timeout "$LLM_SURESI" bash ai-agent/run.sh kesif --kati ${LLM[@]+"${LLM[@]}"} || kod=$?
+  if [ "$kod" = 124 ] && [ -z "${LLM[*]-}" ]; then
+    echo "UYARI: kesif ${LLM_SURESI} sn icinde bitmedi; LLM'siz yeniden calistiriliyor."
+    kod=0
+    bash ai-agent/run.sh kesif --kati --llm-yok || kod=$?
+  fi
+  return "$kod"
+}
+
+karar() {
+  echo "=== AI Agent Test 2/2: kapsam ve test denetimi (K1-K6), onceki asamalarin raporlari ==="
+  local eksik=0 dosya
+  for dosya in backend/target/jacoco-unit.exec backend/target/jacoco.exec backend/target/classes \
+               frontend/coverage/coverage-final.json; do
+    if [ ! -e "$dosya" ]; then
+      echo "HATA: onceki asamanin ciktisi yok: $dosya"
+      eksik=1
+    fi
+  done
+  [ "$eksik" = 0 ] || return 1
+
+  # Tam rapor (pom'daki "includes" filtresi olmadan): once yalnizca unit, sonra unit + integration.
+  # JaCoCo exec dosyalari uc uca eklenerek birlestirilebilir.
+  local rapor=org.jacoco:jacoco-maven-plugin:0.8.16:report
+  (
+    set -e
+    cd backend
+    mvn -B -q "$rapor" -Djacoco.dataFile=target/jacoco-unit.exec
+    mkdir -p target/site/jacoco-unit
+    cp target/site/jacoco/jacoco.xml target/site/jacoco-unit/jacoco.xml
+    cat target/jacoco-unit.exec target/jacoco.exec > target/jacoco-toplam.exec
+    mvn -B -q "$rapor" -Djacoco.dataFile=target/jacoco-toplam.exec
+  ) || { echo "HATA: JaCoCo raporu uretilemedi."; return 1; }
+
+  derle || { echo "HATA: ajan derlenemedi."; return 1; }
+  rm -f "$RAPOR"/rapor.md "$RAPOR"/rapor.html "$RAPOR"/ozet.json
+
+  echo "Karsilastirma tabani: ${TABAN_COMMIT:-(verilmedi: HEAD~1)}"
+  local onceki="${ONCEKI_OZET:-.onceki/ozet.json}"
+  if [ -f "$onceki" ]; then echo "Onceki kosu (K3): $onceki"; else echo "Onceki kosu (K3): yok, K3 atlanacak"; fi
+
+  local LLM_SURESI="$KARAR_LLM_SURESI"
+  ajan --kati --karsilastir "${TABAN_COMMIT:-HEAD~1}" --onceki "$onceki" 2>&1 | tee "$LOG/karar.log"
+  return "${PIPESTATUS[0]}"
+}
+
+ozet() {
+  if [ ! -f "$RAPOR/rapor.md" ]; then
+    echo "## AI Agent Test"
+    echo
+    echo "Rapor uretilemedi; adim loguna bakin."
+    return 0
+  fi
+  echo "## AI Agent Test"
+  echo
+  # Kapi kurallari, uyarilar, kabul edilen silmeler ve ihlaller; uzun tablolar artifact'ta
+  awk '/^## /{yaz = /^## (Uyarilar|Kapi kurallari|Gerekcesi kabul edilen test silmeleri|Kural ihlalleri)/} yaz' \
+    "$RAPOR/rapor.md" | head -n 150
+}
+
+hata() {
+  [ -f ai-agent/pom.xml ] || { echo "Hata analizi atlandi: kaynak kod yok."; return 0; }
+  derle || { echo "Hata analizi atlandi: ajan derlenemedi."; return 0; }
+  local argumanlar=(--hata-analizi) klasor log
+  for klasor in ${HATA_KLASORLERI:-backend/target/surefire-reports frontend/reports e2e/target/surefire-reports}; do
+    [ ! -d "$klasor" ] || argumanlar+=(--rapor-klasoru "$klasor")
+  done
+  for log in "$LOG/karar.log" "${HATA_LOG:-$LOG/backend.log}"; do
+    if [ -s "$log" ]; then argumanlar+=(--log "$log"); break; fi
+  done
+  rm -f "$RAPOR/hata-analizi.md"
+  ajan "${argumanlar[@]}" || echo "Hata analizi tamamlanamadi (pipeline sonucu degismez)."
+  if [ -f "$RAPOR/hata-analizi.md" ]; then
+    echo "----- hata-analizi.md (ozet) -----"
+    head -n 40 "$RAPOR/hata-analizi.md" | cut -c1-300
+    echo "----------------------------------"
+  fi
+  return 0
+}
+
+case "${1:-}" in
+  kesif) kesif ;;
+  karar) karar ;;
+  ozet) ozet ;;
+  hata) hata ;;
+  *) echo "Kullanim: $0 kesif|karar|ozet|hata"; exit 2 ;;
+esac

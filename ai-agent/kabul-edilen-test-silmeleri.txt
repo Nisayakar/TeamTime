@@ -1,0 +1,6 @@
+# Bilerek silinen ya da devre disi birakilan testler. Bicim:  test kimligi | gerekce
+# Test kimligi raporda ve build logunda K4 ihlalinde yazdigi gibidir (sondaki "(silindi)" olmadan), ornek:
+#   backend/src/test/java/com/teamtime/unit/OrnekServiceTests#ornekTest | Ozellik kaldirildi
+# Satir yalnizca o turda gercekten silinen bir testle eslesirse gecerlidir; eslesmeyen satir uyari verir.
+# Silme ana dala gecip basarili bir build olusunca satir artik eslesmez; silinebilir.
+# Gerekce yalnizca K4'u kapatir: silme kapsami dusuruyorsa K3 ve K5 yine uygulanir.

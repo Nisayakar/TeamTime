@@ -30,6 +30,9 @@ public final class LlmZinciri {
                 notlar.add(saglayici.ad() + " basarisiz: yanit beklenen JSON biciminde degil");
             } catch (LlmSaglayici.LlmHatasi e) {
                 notlar.add(saglayici.ad() + " basarisiz: " + e.getMessage());
+            } catch (RuntimeException e) {
+                // LLM kaynakli hicbir hata ajani dusurmez; mesaj istek ayrintisi tasiyabilir, yazilmaz
+                notlar.add(saglayici.ad() + " basarisiz: " + e.getClass().getSimpleName());
             }
             kalan.remove(0);
         }
