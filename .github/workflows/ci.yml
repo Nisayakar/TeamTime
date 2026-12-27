@@ -430,6 +430,10 @@ jobs:
     needs: integration-test
     runs-on: ubuntu-latest
 
+    env:
+      # Yerel ve Jenkins koşularından ayrı proje adı (bkz. e2e/README.md)
+      E2E_PROJE: teamtime-e2e-gha-${{ github.run_id }}-${{ github.run_attempt }}
+
     defaults:
       run:
         working-directory: e2e
@@ -446,7 +450,7 @@ jobs:
           cache: maven
           cache-dependency-path: e2e/pom.xml
 
-      # Ortam: teamtime-e2e (db, mailpit, backend, frontend, selenium); sağlık kontrollerini bekler.
+      # Ortam: E2E_PROJE (db, mailpit, backend, frontend, selenium); sağlık kontrollerini bekler.
       # Gizli değerler run.sh tarafından rastgele üretilir.
       - name: E2E ortamını başlat
         run: bash run.sh up
@@ -558,4 +562,4 @@ jobs:
 
       - name: E2E ortamını kapat ve verisini sil
         if: always()
-        run: docker compose -p teamtime-e2e down -v
+        run: bash run.sh down

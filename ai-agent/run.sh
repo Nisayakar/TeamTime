@@ -4,6 +4,7 @@
 #   ./run.sh unit [secenekler]         integration testleri atlanir (veritabani gerekmez)
 #   ./run.sh ajan [secenekler]         yalnizca ajan (mevcut raporlarla)
 #   ./run.sh kesif [secenekler]        calisan E2E ortamina kesif testleri (once: bash e2e/run.sh up)
+#                                      baska adli ortam icin iki komutta da ayni E2E_PROJE verilir
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
 # teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
@@ -82,6 +83,11 @@ if [ "$MOD" = kesif ]; then
   if [ -z "${E2E_ADMIN_PASSWORD:-}" ] && [ -f "$KOK/e2e/.env" ]; then
     E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$KOK/e2e/.env" | cut -d= -f2- | tr -d '\r')"
     export E2E_ADMIN_PASSWORD
+  fi
+  # Adresler elle verilmediyse bu kopyanin kurdugu E2E ortamindan alinir; ortam yoksa burada durulur
+  if [ -z "${E2E_API_URL:-}${MAILPIT_URL:-}" ] && [[ " $* " != *" --api-url "* ]]; then
+    adresler="$(bash "$KOK/e2e/run.sh" adresler)" || exit 1
+    while IFS='=' read -r ad deger; do export "$ad=$deger"; done <<< "$adresler"
   fi
   set -- --kesif "$@"
 elif [ "$MOD" != ajan ]; then

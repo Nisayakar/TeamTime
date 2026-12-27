@@ -1,0 +1,15 @@
+# Testler ana makineden çalışınca (yerel, GitHub Actions) kullanılan portlar; run.sh ekler.
+# Jenkins bu dosyayı kullanmaz (E2E_PORTSUZ=1): compose ağına bağlanıp servis adlarıyla erişir.
+services:
+  mailpit:
+    ports:
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-8026}:8025"
+
+  frontend:
+    ports:
+      # Testlerin kullanıcı hazırlamak için çağırdığı API (nginx /api'yi backend'e iletir)
+      - "127.0.0.1:${E2E_FRONTEND_PORT:-3100}:80"
+
+  selenium:
+    ports:
+      - "127.0.0.1:${E2E_SELENIUM_PORT:-4455}:4444"

@@ -1,10 +1,16 @@
 # E2E test ortamı: asıl uygulamanın (../docker-compose.yml) verisinden ve portlarından ayrıdır.
 # Gizli değerler dosyada tutulmaz; run.sh her çalıştırmada rastgele üretip ortama verir.
-# Elle kullanım: e2e klasöründe  docker compose up -d --build   (önce run.sh up ile .env üretilir)
-name: teamtime-e2e
+# run.sh ile kullanın (proje adı, sahiplik ve port kontrolleri oradadır; bkz. README.md).
+# Bu dosya ana makineye port açmaz; portlar docker-compose.portlar.yml ile eklenir.
+name: teamtime-e2e-yerel
+
+# Ortamı kuran çalışma kopyasının kimliği: run.sh başkasının ortamını bununla ayırt eder
+x-sahip: &sahip
+  teamtime.e2e.sahip: ${E2E_SAHIP:-elle}
 
 services:
   db:
+    labels: *sahip
     image: postgres:16
     environment:
       POSTGRES_DB: teamtime
@@ -18,8 +24,7 @@ services:
 
   mailpit:
     image: axllent/mailpit
-    ports:
-      - "127.0.0.1:${E2E_MAILPIT_PORT:-8026}:8025"
+    labels: *sahip
     networks:
       default:
         # Jenkins konteyneri bu ağa bağlanınca ana uygulamadaki "mailpit" ile karışmasın diye
@@ -27,6 +32,8 @@ services:
 
   backend:
     build: ../backend
+    image: ${E2E_IMAJ:-teamtime-e2e-yerel}-backend
+    labels: *sahip
     depends_on:
       db:
         condition: service_healthy
@@ -56,6 +63,8 @@ services:
       start_period: 30s
 
   frontend:
+    image: ${E2E_IMAJ:-teamtime-e2e-yerel}-frontend
+    labels: *sahip
     build:
       context: ../frontend
       args:
@@ -63,9 +72,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    ports:
-      # Testlerin kullanıcı hazırlamak için çağırdığı API (nginx /api'yi backend'e iletir)
-      - "127.0.0.1:${E2E_FRONTEND_PORT:-3100}:80"
     networks:
       default:
         aliases: [e2e-frontend]
@@ -77,11 +83,10 @@ services:
 
   selenium:
     image: selenium/standalone-chrome:latest
+    labels: *sahip
     shm_size: 2gb
     depends_on:
       - frontend
-    ports:
-      - "127.0.0.1:${E2E_SELENIUM_PORT:-4455}:4444"
     networks:
       default:
         aliases: [e2e-selenium]

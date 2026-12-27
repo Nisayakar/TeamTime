@@ -7,6 +7,13 @@ pipeline {
         pollSCM('H/5 * * * *')      // webhook ulaşamazsa yedek
     }
 
+    environment {
+        // Her build'in E2E ortamı ayrıdır ve ana makineye port açmaz: yerel ve başka koşularla çakışmaz
+        E2E_PROJE = "teamtime-e2e-jenkins-${env.BUILD_NUMBER}"
+        E2E_PORTSUZ = '1'
+        E2E_IMAJ = 'teamtime-e2e-jenkins'     // build başına yeni imaj adı birikmesin
+    }
+
     options {
         skipDefaultCheckout()
         buildDiscarder(logRotator(numToKeepStr: '20'))
@@ -63,7 +70,7 @@ pipeline {
 
         stage('Run') {
             steps {
-                // E2E ortamı (teamtime-e2e): kendi db, mailpit, backend, frontend ve selenium'u vardır.
+                // E2E ortamı (teamtime-e2e-jenkins-<build>): kendi db, mailpit, backend, frontend ve selenium'u vardır.
                 // run.sh çalıştırma izni kaybetmiş olabilir; bash ile çağrılır.
                 // "up", compose --wait ile tüm servislerin sağlık kontrolünün geçmesini bekler.
                 // Jenkins'in e2e ağına bağlanması bilerek burada değil, E2E Test aşamasındadır: ağdayken
@@ -121,9 +128,13 @@ pipeline {
             steps {
                 // Jenkins bir konteyner: 127.0.0.1 portları ona ait değil. E2E ağına bağlanıp
                 // e2e-* servis adlarıyla ulaşılır (ana uygulamadaki mailpit/frontend ile karışmasın diye).
+                // Yarıda kesilen eski bir build'den kalan ağda e2e-* adları iki yere çözülmesin diye
+                // önce eski Jenkins E2E ağlarından ayrılınır (ortamlarına dokunulmaz).
                 sh '''
-                    docker network disconnect -f teamtime-e2e_default "$(hostname)" 2>/dev/null || true
-                    docker network connect teamtime-e2e_default "$(hostname)"
+                    for ag in $(docker network ls --format '{{.Name}}' | grep '^teamtime-e2e-jenkins-' || true); do
+                        docker network disconnect -f "$ag" "$(hostname)" 2>/dev/null || true
+                    done
+                    docker network connect "${E2E_PROJE}_default" "$(hostname)"
                     bekle() {
                         for i in $(seq 1 30); do
                             curl -fsS -o /dev/null "$1" && return 0
@@ -148,12 +159,12 @@ pipeline {
 
     post {
         always {
-            // Başarılı, başarısız veya iptal: E2E ortamı (konteynerler, ağ, volume) her durumda silinir.
-            // Ağ silinebilsin diye önce Jenkins ağdan ayrılır.
+            // Başarılı, başarısız veya iptal: bu build'in E2E ortamı (konteynerler, ağ, volume) silinir;
+            // başka koşuların ortamına dokunulmaz. Ağ silinebilsin diye önce Jenkins ağdan ayrılır.
             sh '''
-                docker network disconnect -f teamtime-e2e_default "$(hostname)" 2>/dev/null || true
+                docker network disconnect -f "${E2E_PROJE}_default" "$(hostname)" 2>/dev/null || true
                 if [ -f e2e/run.sh ]; then
-                    bash e2e/run.sh down        # docker compose -p teamtime-e2e down -v
+                    bash e2e/run.sh down        # yalnızca bu build'in kurduğu ortam
                 fi
             '''
         }

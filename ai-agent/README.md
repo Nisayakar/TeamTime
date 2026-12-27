@@ -63,6 +63,9 @@ bash ai-agent/run.sh kesif          # --kati ile K6 ihlalinde cikis kodu 1
 bash e2e/run.sh down
 ```
 
+Adresler verilmezse `e2e/run.sh`'nin bu kopyada kurdugu ortamdan alinir; ortam ayakta degilse kesif
+baslamaz. Baska adli bir ortam icin uc komutta da ayni `E2E_PROJE` verilir (bkz. `e2e/README.md`).
+
 Yalnizca `localhost`, `127.0.0.1` ve `e2e-*` adreslerine istek atilir; asil uygulamanin portlari reddedilir.
 Adresler `E2E_API_URL`, `MAILPIT_URL` (ya da `--api-url`, `--mailpit-url`), admin sifresi
 `E2E_ADMIN_PASSWORD` ile verilir. Endpoint listesi ve erisim kurallari kaynak koddan okunur. Kontroller:
