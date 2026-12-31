@@ -10,6 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -19,12 +21,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -32,6 +36,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.teamtime.DatabaseMigrationRunner;
 import com.teamtime.entity.MailOutbox;
 import com.teamtime.repository.MailOutboxRepository;
 import com.teamtime.service.MailOutboxScheduler;
@@ -60,6 +65,9 @@ class MailOutboxTests {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSourceProperties veriKaynagi;
 
     @Autowired
     private ApplicationContext baglam;
@@ -180,19 +188,43 @@ class MailOutboxTests {
         assertThat(depo.count()).isZero();
     }
 
+    /*
+     * Migration ayrı ve boş bir şemada denenir. Ortak tablolar silinip yeniden kurulmamalı: migration'ın sütun
+     * sırası Hibernate'inkinden farklıdır ve önbellekteki context'lerin havuzlarındaki hazır INSERT ... RETURNING *
+     * planları bozulur ("cached plan must not change result type").
+     */
     @Test
     @DisplayName("Migration SQL'i tabloyu bulunmayan bir veritabanında da kurar")
-    void migrationTabloyuKurar() throws Exception {
-        jdbc.execute("DROP TABLE mail_outbox");
-        jdbc.execute("DROP TABLE invitation_send_log");
+    void migrationTabloyuKurar() {
+        jdbc.execute("DROP SCHEMA IF EXISTS migration_deneme CASCADE");
+        jdbc.execute("CREATE SCHEMA migration_deneme");
+        // Havuz dışı tek bağlantı: search_path değişikliği başka testlere taşınmaz
+        SingleConnectionDataSource tekBaglanti = new SingleConnectionDataSource(
+                veriKaynagi.determineUrl(), veriKaynagi.determineUsername(), veriKaynagi.determinePassword(), true);
+        try {
+            JdbcTemplate denemeJdbc = new JdbcTemplate(tekBaglanti);
+            // public yolda kalır: migration'ın diğer adımları users, tasks ve notifications tablolarını bekler
+            denemeJdbc.execute("SET search_path TO migration_deneme, public");
 
-        baglam.getBean(com.teamtime.DatabaseMigrationRunner.class).run();
+            new DatabaseMigrationRunner(denemeJdbc).run();
 
-        // Entity eşlemesi migration'ın kurduğu tabloyla çalışmalı
-        kuyrugaYaz(Instant.now().plusSeconds(600));
-        GidenKutusu.bosalt(servis);
-        assertThat(depo.count()).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM invitation_send_log", Integer.class)).isZero();
+            // Entity eşlemesiyle (Hibernate'in public'te kurduğu tabloyla) aynı sütunlar kurulmalı
+            for (String tablo : new String[] {"mail_outbox", "invitation_send_log"}) {
+                assertThat(sutunlar("migration_deneme", tablo))
+                        .as(tablo)
+                        .isNotEmpty()
+                        .isEqualTo(sutunlar("public", tablo));
+            }
+        } finally {
+            tekBaglanti.destroy();
+            jdbc.execute("DROP SCHEMA migration_deneme CASCADE");
+        }
+    }
+
+    private List<Map<String, Object>> sutunlar(String sema, String tablo) {
+        return jdbc.queryForList("SELECT column_name, data_type, character_maximum_length, datetime_precision, "
+                + "is_nullable, is_identity, identity_generation FROM information_schema.columns "
+                + "WHERE table_schema = ? AND table_name = ? ORDER BY column_name", sema, tablo);
     }
 
     private void kuyrugaYaz(Instant sonGecerlilik) {
