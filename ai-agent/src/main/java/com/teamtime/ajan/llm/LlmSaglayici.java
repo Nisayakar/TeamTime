@@ -12,6 +12,11 @@ public interface LlmSaglayici {
         return sor(sistem + "\n\n" + istem);
     }
 
+    /** Sistem promptu + istem icin karakter siniri; kucuk baglam pencereli saglayici daha dar istem ister. */
+    default int istemSiniri() {
+        return Integer.MAX_VALUE;
+    }
+
     final class LlmHatasi extends Exception {
         public LlmHatasi(String mesaj) {
             super(mesaj);

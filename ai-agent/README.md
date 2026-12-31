@@ -159,6 +159,27 @@ kullanilabilir. Metot yorumu icin en fazla 4 istem gonderilir (40 metot). Rapord
 istegi (yeniden denemeler dahil) ve yanit veren model yazar. Test uretimi bunlarin disinda 1 istem (derleme
 hatasi olursa 2) gonderir; hedef siniflarin ilgili kaynak parcalari ve mevcut testleri gider.
 
+### Yerel model (Ollama)
+
+[Ollama](https://ollama.com) kurulduktan sonra:
+
+```bash
+ollama pull qwen2.5-coder:7b
+LLM_SAGLAYICI=ollama OLLAMA_MODEL=qwen2.5-coder:7b bash ai-agent/run.sh uret
+```
+
+| Degisken | Anlami | Varsayilan |
+|---|---|---|
+| `LLM_SAGLAYICI` | `ollama`: Gemini hic cagrilmaz (kota harcanmaz). Bossa Gemini -> Ollama -> LLM'siz | bos |
+| `OLLAMA_URL` | Sunucu adresi | `http://localhost:11434` |
+| `OLLAMA_MODEL` | Model adi | `llama3.2` |
+| `OLLAMA_NUM_CTX` | Baglam penceresi (simge). Sigmayan istem gonderilmez, rapora not dusulur | `16384` |
+| `OLLAMA_SURESI` | Istek zaman asimi (sn) | `300`; `run.sh` ve `LLM_SAGLAYICI=ollama` ile `600` |
+
+Test uretiminde yerel modele daraltilmis istem gider (daha az hedef, kisa baglam; raporda yazar). 6 GB GPU'da
+`qwen2.5-coder:7b` 16384 pencereyle bir kismi RAM'de calisir (toplam yaklasik 5,9 GB, yaklasik 9 simge/sn).
+Kucuk model derlenmeyen test yazabilir; bu dosyalar atilir. Jenkins ve Actions'ta Ollama yoktur.
+
 ## Gereksinimler
 
 `gereksinimler.json`, `docs/` altindaki vizyon/kapsam PDF'lerinden LLM ile bir kez uretilip gozden gecirilir ve commitlenir

@@ -7,6 +7,7 @@
 #                                      baska adli ortam icin iki komutta da ayni E2E_PROJE verilir
 #   ./run.sh uret                      LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir ve
 #                                      testlerle sonuclarini ekrana yazar (JDK, Maven, Docker; GEMINI_API_KEY)
+#                                      yalnizca yerel model: LLM_SAGLAYICI=ollama OLLAMA_MODEL=... ./run.sh uret
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
 # teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
@@ -115,12 +116,19 @@ cd "$AJAN_KLASORU"
 calistir ajan-derleme mvn -B -q -DskipTests package
 
 # LLM ayarlari ortamda yoksa kok .env'den alinir; yalnizca ajan surecine verilir
-for ad in GEMINI_API_KEY GEMINI_MODEL OLLAMA_URL OLLAMA_MODEL; do
+for ad in GEMINI_API_KEY GEMINI_MODEL LLM_SAGLAYICI OLLAMA_URL OLLAMA_MODEL OLLAMA_NUM_CTX OLLAMA_SURESI; do
   if [ -z "${!ad:-}" ]; then
     deger="$(env_oku "$ad")"
     [ -z "$deger" ] || export "$ad=$deger"
   fi
 done
+
+# Yalnizca yerel model: anahtar surece hic verilmez; yavas model icin sureler uzatilir (yalnizca burada;
+# ci.sh'nin sinirlari degismez)
+if [ "${LLM_SAGLAYICI:-}" = ollama ]; then
+  unset GEMINI_API_KEY
+  export OLLAMA_SURESI="${OLLAMA_SURESI:-600}" URETIM_SURESI="${URETIM_SURESI:-900}"
+fi
 
 cd "$KOK"
 exec java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar ${NOTLAR[@]+"${NOTLAR[@]}"} "$@"

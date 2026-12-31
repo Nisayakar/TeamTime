@@ -2,6 +2,7 @@ package com.teamtime.ajan.llm;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
  * Tek bir istemi saglayicilara sirayla sorar (Gemini -> Ollama -> yok). Basarisiz saglayici
@@ -24,9 +25,16 @@ public final class LlmZinciri {
 
     /** @param sistem sistem promptu; null ise yalnizca istem gonderilir */
     public <T> Optional<T> sor(String sistem, String istem, Function<String, Optional<T>> ayristir) {
+        return sorSigdirarak(sistem, sinir -> istem, ayristir);
+    }
+
+    /** @param istemKurucu denenen saglayicinin {@link LlmSaglayici#istemSiniri} degerine gore istemi kurar */
+    public <T> Optional<T> sorSigdirarak(String sistem, IntFunction<String> istemKurucu,
+                                         Function<String, Optional<T>> ayristir) {
         while (!kalan.isEmpty()) {
             LlmSaglayici saglayici = kalan.get(0);
             try {
+                String istem = istemKurucu.apply(saglayici.istemSiniri());
                 Optional<T> sonuc = ayristir.apply(sistem == null ? saglayici.sor(istem)
                         : saglayici.sor(sistem, istem));
                 if (sonuc.isPresent()) {

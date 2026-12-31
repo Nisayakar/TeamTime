@@ -46,7 +46,8 @@ public final class UretimIstemi {
             - Paket farkli oldugu icin yalnizca public uyelere eris; private metodu onu cagiran public metot
               uzerinden sina; ReflectionTestUtils.invokeMethod ile ya da baska bir yolla private uye CAGIRMA.
               Nesneyi gercek kurucusuyla kur (@InjectMocks de olur).
-            - Kullandigin her sinif icin import yaz.
+            - Kullandigin her sinif icin import yaz; static metotlari da unutma:
+              import static org.junit.jupiter.api.Assertions.*; import static org.mockito.Mockito.*;
             - Mockito katidir: kullanilmayan stub testi dusurur (UnnecessaryStubbingException).
             - Sunlar YASAKTIR, iceren dosya calistirilmadan atilir: ProcessBuilder, Runtime, System.exit/getenv,
               soket ve ag siniflari, dosya yazma ve @TempDir, reflection (ReflectionTestUtils dahil), unicode
@@ -63,6 +64,14 @@ public final class UretimIstemi {
     private static final int TEST_BASI = 3_500;
     private static final int TIP_SINIRI = 2_000;
     private static final int TIPLER_SINIRI = 24_000;
+
+    private record Sinirlar(int kaynak, int test, int testBasi, int testAdlari, int tip, int tipler) {
+    }
+
+    private static final Sinirlar TAM = new Sinirlar(KAYNAK_SINIRI, TEST_SINIRI, TEST_BASI, Integer.MAX_VALUE,
+            TIP_SINIRI, TIPLER_SINIRI);
+    /** Kucuk baglam pencereli (yerel) model icin. */
+    private static final Sinirlar DAR = new Sinirlar(10_000, 3_000, 1_800, 1_200, 1_500, 5_000);
     /** Private hedefe ulasan public metodu bulmak icin cagiran zinciri bu kadar izlenir. */
     private static final int CAGIRAN_DERINLIGI = 2;
     private static final Pattern TIP_ADI = Pattern.compile("\\b([A-Z][A-Za-z0-9]+)\\b");
@@ -82,6 +91,15 @@ public final class UretimIstemi {
      * Maskelenmis doner.
      */
     public String istem(List<Hedef> hedefler, List<KaynakMetot> metotlar) throws IOException {
+        return istem(hedefler, metotlar, TAM);
+    }
+
+    /** Ayni istem, kisaltilmis kaynak, test ve tip bolumleriyle. */
+    String darIstem(List<Hedef> hedefler, List<KaynakMetot> metotlar) throws IOException {
+        return istem(hedefler, metotlar, DAR);
+    }
+
+    private String istem(List<Hedef> hedefler, List<KaynakMetot> metotlar, Sinirlar sinirlar) throws IOException {
         StringBuilder s = new StringBuilder("## Test edilmemis davranislar (bunlar icin test yaz)\n");
         Map<String, List<Hedef>> dosyalar = new LinkedHashMap<>();
         for (Hedef h : hedefler) {
@@ -115,8 +133,8 @@ public final class UretimIstemi {
             verilen.add(sinif);
             String parcalar = parcalar(kaynak, dosya, dosyalar.get(dosya), metotlar);
             s.append("\n## Kaynak (satir numarali, ilgili parcalar): ").append(dosya).append("\n```java\n")
-                    .append(kes(parcalar, KAYNAK_SINIRI)).append("\n```\n");
-            mevcutTest(s, sinif);
+                    .append(kes(parcalar, sinirlar.kaynak())).append("\n```\n");
+            mevcutTest(s, sinif, sinirlar);
             Matcher m = TIP_ADI.matcher(parcalar);
             while (m.find()) {
                 if (tipler.containsKey(m.group(1))) {
@@ -127,12 +145,28 @@ public final class UretimIstemi {
 
         s.append("\n## Hedef siniflarin kullandigi proje tipleri (imzalar icin)\n");
         int toplam = 0;
-        for (String ad : kullanilan) {
+        // Dar istemde yer az: once hedef metotlarin andigi tipler (userRepository alani UserRepository'yi de anar)
+        boolean dar = sinirlar == DAR;
+        List<String> sirali = new ArrayList<>(kullanilan);
+        if (dar) {
+            String govdeler = hedefler.stream().map(h -> h.kapsam().metot().govde())
+                    .collect(java.util.stream.Collectors.joining("\n")).toLowerCase(Locale.ROOT);
+            sirali.sort(Comparator.comparing(ad -> !govdeler.contains(ad.toLowerCase(Locale.ROOT))));
+        }
+        for (String ad : sirali) {
             if (verilen.contains(ad)) {
                 continue;
             }
-            String govde = kes(imzalar(Files.readString(tipler.get(ad), StandardCharsets.UTF_8)), TIP_SINIRI);
-            if (toplam + govde.length() > TIPLER_SINIRI) {
+            String imza = imzalar(Files.readString(tipler.get(ad), StandardCharsets.UTF_8));
+            if (dar) {
+                imza = imza.lines().filter(l -> !l.strip().startsWith("@"))
+                        .collect(java.util.stream.Collectors.joining("\n"));
+            }
+            String govde = kes(imza, sinirlar.tip());
+            if (toplam + govde.length() > sinirlar.tipler()) {
+                if (dar) {
+                    continue;
+                }
                 break;
             }
             toplam += govde.length();
@@ -141,12 +175,17 @@ public final class UretimIstemi {
         return gizlilik.kaynakIcin(s.toString());
     }
 
+    static String mevcutTestsiz(String istem) {
+        return istem.replaceAll("(?s)\n## Mevcut testler [^\n]*\n```java\n.*?\n```\n", "");
+    }
+
     /** Derleme hatasinda tek seferlik duzeltme istemi: ayni baglam, javac ciktisi ve hatali dosyalar. */
-    public String duzeltmeIstemi(String ilkIstem, String derlemeCiktisi, Map<String, String> hataliDosyalar) {
+    public String duzeltmeIstemi(String ilkIstem, String derlemeCiktisi, Map<String, String> hataliDosyalar,
+                                 int ciktiSiniri) {
         StringBuilder s = new StringBuilder(ilkIstem);
         s.append("\n## Onceki yanitin derlenmedi\nAsagidaki javac hatalarini duzelt. YALNIZCA hatali dosyalari, ayni ")
                 .append("yol ve ayni JSON bicimiyle, tam icerikleriyle yeniden ver.\n```\n")
-                .append(gizlilik.kaynakIcin(kes(derlemeCiktisi.replace("/kaynak/testler/", ""), 6_000)))
+                .append(gizlilik.kaynakIcin(kes(derlemeCiktisi.replace("/kaynak/testler/", ""), ciktiSiniri)))
                 .append("\n```\n");
         hataliDosyalar.forEach((yol, icerik) -> s.append("### ").append(yol).append("\n```java\n")
                 .append(gizlilik.kaynakIcin(icerik)).append("\n```\n"));
@@ -154,7 +193,7 @@ public final class UretimIstemi {
     }
 
     /** Sinifin mevcut unit testleri: kucukse tamami, buyukse basi (stil, kurulum) ve butun test adlari. */
-    private void mevcutTest(StringBuilder s, String sinif) throws IOException {
+    private void mevcutTest(StringBuilder s, String sinif, Sinirlar sinirlar) throws IOException {
         Path klasor = kok.resolve("backend/src/test/java/com/teamtime/unit");
         if (!Files.isDirectory(klasor)) {
             return;
@@ -170,12 +209,13 @@ public final class UretimIstemi {
         for (Path p : testler) {
             String icerik = Files.readString(p, StandardCharsets.UTF_8);
             s.append("\n## Mevcut testler (tekrar etme): ").append(p.getFileName()).append("\n```java\n");
-            if (icerik.length() <= TEST_SINIRI) {
+            if (icerik.length() <= sinirlar.test()) {
                 s.append(icerik);
             } else {
-                s.append(icerik, 0, TEST_BASI).append("\n// ... dosyanin kalani kisaltildi. Butun testler:\n");
+                s.append(icerik, 0, sinirlar.testBasi()).append("\n// ... dosyanin kalani kisaltildi. Butun testler:\n");
                 Matcher m = TEST_ADI.matcher(icerik);
-                while (m.find()) {
+                int adSonu = s.length() + Math.min(sinirlar.testAdlari(), Integer.MAX_VALUE - s.length());
+                while (s.length() < adSonu && m.find()) {
                     s.append("// ").append(m.group(1) != null ? m.group(1) : m.group(2) + "()").append('\n');
                 }
             }

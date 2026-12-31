@@ -8,11 +8,14 @@ import com.teamtime.ajan.llm.JsonYaniti;
 import com.teamtime.ajan.llm.LlmZinciri;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,16 +84,29 @@ public final class TestUretici {
             return atlandi("hic ya da kismen kapsanan service/security metodu yok", hedefler, bas);
         }
 
-        String istem = istemKurucu.istem(hedefler, metotlar);
-        notlar.add("Istem boyutu: " + (istem.length() + UretimIstemi.SISTEM_PROMPTU.length()) + " karakter.");
-        Optional<JsonNode> yanit = modeleSor(istem);
+        // Istem saglayiciya gore kurulur: kucuk pencereli modele daha az hedef ve kisa baglam gider
+        AtomicReference<Istem> son = new AtomicReference<>();
+        List<Hedef> secilen = hedefler;
+        Optional<JsonNode> yanit = modeleSor(sinir -> {
+            son.set(sigdir(secilen, metotlar, sinir));
+            return son.get().metin();
+        });
+        if (son.get() != null) {
+            if (son.get().hedefler().size() < secilen.size()) {
+                notlar.add("Istem modelin penceresine gore daraltildi: " + secilen.size() + " hedeften "
+                        + son.get().hedefler().size() + " tanesi soruldu.");
+            }
+            hedefler = son.get().hedefler();
+            notlar.add("Istem boyutu: " + (son.get().metin().length() + UretimIstemi.SISTEM_PROMPTU.length())
+                    + " karakter.");
+        }
         if (yanit.isEmpty()) {
             return atlandi("LLM yok ya da yanit alinamadi (anahtar, kota, sure)", hedefler, bas);
         }
         dosyalariYaz(yanit.get());
 
         List<TestKutusu.TestSonucu> testler = new ArrayList<>();
-        Path ekKapsam = derleVeCalistir(istem, testler);
+        Path ekKapsam = derleVeCalistir(hedefler, metotlar, testler);
 
         List<UretimSonucu.Artis> hedefArtisi = new ArrayList<>();
         List<UretimSonucu.Artis> toplamArtisi = new ArrayList<>();
@@ -101,13 +117,39 @@ public final class TestUretici {
                 llm.kullanilan(), tumNotlar(), sure(bas));
     }
 
+    private record Istem(List<Hedef> hedefler, String metin) {
+    }
+
+    /**
+     * Sinirsiz saglayiciya butun hedefler tam baglamla gider. Sinirliysa baglam daraltilir ve hedefler sondan
+     * azaltilir; duzeltme istemine yer kalsin diye sinirin dortte ucu hedeflenir. Tek hedef de sigmiyorsa
+     * saglayici istemi reddeder.
+     */
+    private Istem sigdir(List<Hedef> hedefler, List<KaynakMetot> metotlar, int sinir) {
+        try {
+            String metin = istemKurucu.istem(hedefler, metotlar);
+            int butce = sinir / 4 * 3 - UretimIstemi.SISTEM_PROMPTU.length();
+            int adet = hedefler.size();
+            if (metin.length() <= butce) {
+                return new Istem(hedefler, metin);
+            }
+            metin = istemKurucu.darIstem(hedefler, metotlar);
+            while (metin.length() > butce && adet > 1) {
+                metin = istemKurucu.darIstem(hedefler.subList(0, --adet), metotlar);
+            }
+            return new Istem(List.copyOf(hedefler.subList(0, adet)), metin);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** Modele istek burada atilir: sistem promptu + istem gider, "dosyalar" tasiyan JSON beklenir. */
-    private Optional<JsonNode> modeleSor(String istem) {
+    private Optional<JsonNode> modeleSor(IntFunction<String> istem) {
         if (kalan().toSeconds() < 10) {
             notlar.add("Sure siniri doldu, modele yeni istek atilmadi.");
             return Optional.empty();
         }
-        return llm.sor(UretimIstemi.SISTEM_PROMPTU, istem, m -> {
+        return llm.sorSigdirarak(UretimIstemi.SISTEM_PROMPTU, istem, m -> {
             Optional<JsonNode> dizi = JsonYaniti.dizi(m, "dosyalar");
             if (dizi.isEmpty()) {
                 notlar.add("Reddedilen yanit (" + m.length() + " karakter), basi: "
@@ -144,7 +186,8 @@ public final class TestUretici {
      * @param testler gecen/kalan sonuclar buraya yazilir
      * @return yalnizca gecen testlerin kapsam dosyasi; yoksa null
      */
-    private Path derleVeCalistir(String istem, List<TestKutusu.TestSonucu> testler) throws IOException {
+    private Path derleVeCalistir(List<Hedef> hedefler, List<KaynakMetot> metotlar,
+                                 List<TestKutusu.TestSonucu> testler) throws IOException {
         boolean duzeltmeHakki = true;
         while (!yazilanlar().isEmpty()) {
             TestKutusu.Kosu kosu = kutu.calistir(yazici.klasor(), List.of(), kosuSuresi());
@@ -159,7 +202,7 @@ public final class TestUretici {
             Map<String, String> hatalar = derlemeHatalari(kosu.derlemeCiktisi());
             if (duzeltmeHakki) {
                 duzeltmeHakki = false;
-                duzelt(istem, kosu.derlemeCiktisi(), hatalar);
+                duzelt(hedefler, metotlar, kosu.derlemeCiktisi(), hatalar);
             } else {
                 at(hatalar);
             }
@@ -167,13 +210,20 @@ public final class TestUretici {
         return null;
     }
 
-    private void duzelt(String istem, String derlemeCiktisi, Map<String, String> hatalar) throws IOException {
+    private void duzelt(List<Hedef> hedefler, List<KaynakMetot> metotlar, String derlemeCiktisi,
+                        Map<String, String> hatalar) throws IOException {
         Map<String, String> icerikler = new LinkedHashMap<>();
         for (String yol : hatalar.keySet()) {
             icerikler.put(yol, Files.readString(yazici.klasor().resolve(yol), StandardCharsets.UTF_8));
         }
         notlar.add("Derleme hatasi: " + hatalar.size() + " dosya modele bir kez geri gonderildi.");
-        Optional<JsonNode> yanit = modeleSor(istemKurucu.duzeltmeIstemi(istem, derlemeCiktisi, icerikler));
+        Optional<JsonNode> yanit = modeleSor(sinir -> {
+            String baglam = sigdir(hedefler, metotlar, sinir).metin();
+            boolean sinirli = sinir != Integer.MAX_VALUE;
+            // Hatali dosyalar da gidecegi icin kucuk pencerede mevcut testlere yer kalmaz; derleme icin gerekmez
+            return istemKurucu.duzeltmeIstemi(sinirli ? UretimIstemi.mevcutTestsiz(baglam) : baglam,
+                    derlemeCiktisi, icerikler, sinirli ? 2_500 : 6_000);
+        });
         if (yanit.isEmpty()) {
             at(hatalar);
             return;

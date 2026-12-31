@@ -547,8 +547,14 @@ public final class Ajan {
             return List.of();
         }
         List<LlmSaglayici> sonuc = new ArrayList<>();
+        // LLM_SAGLAYICI=ollama: Gemini hic cagrilmaz. Taninmayan deger de kota harcamasin
+        String yalniz = dolu("LLM_SAGLAYICI", "");
+        if (!yalniz.isEmpty() && !yalniz.equalsIgnoreCase("ollama")) {
+            System.err.println("UYARI: taninmayan LLM_SAGLAYICI (yalnizca 'ollama'); LLM kullanilmiyor.");
+            return sonuc;
+        }
         String anahtar = ortam.getOrDefault("GEMINI_API_KEY", "");
-        if (!anahtar.isBlank()) {
+        if (yalniz.isEmpty() && !anahtar.isBlank()) {
             String secilen = dolu("GEMINI_MODEL", "");
             for (String model : secilen.isEmpty()
                     ? List.of(GeminiSaglayici.VARSAYILAN_MODEL, GeminiSaglayici.YEDEK_MODEL,
@@ -557,7 +563,10 @@ public final class Ajan {
             }
         }
         sonuc.add(new OllamaSaglayici(dolu("OLLAMA_URL", OllamaSaglayici.VARSAYILAN_ADRES),
-                dolu("OLLAMA_MODEL", OllamaSaglayici.VARSAYILAN_MODEL), tasima, this::bekle));
+                dolu("OLLAMA_MODEL", OllamaSaglayici.VARSAYILAN_MODEL), tasima, this::bekle,
+                sayi("OLLAMA_NUM_CTX", OllamaSaglayici.VARSAYILAN_PENCERE),
+                java.time.Duration.ofSeconds(
+                        sayi("OLLAMA_SURESI", (int) OllamaSaglayici.VARSAYILAN_SURE.toSeconds()))));
         return sonuc;
     }
 

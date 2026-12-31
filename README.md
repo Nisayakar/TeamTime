@@ -192,6 +192,9 @@ E2E ortamına da keşif istekleri atar. Ayrıntı: [ai-agent/README.md](ai-agent
 **LLM'in rolü.** Karar yalnızca yukarıdaki deterministik kurallardadır. LLM (Gemini) risk yorumu, ek keşif
 senaryosu, gereksinim–test eşleştirmesi ve hata analizi yazar; bunlar uyarı ya da bilgidir. Anahtar yoksa ya da
 LLM yanıt vermezse pipeline aynı şekilde çalışır.
+Gemini kotası harcamadan yerel modelle denemek için:
+`ollama pull qwen2.5-coder:7b`, sonra `LLM_SAGLAYICI=ollama OLLAMA_MODEL=qwen2.5-coder:7b bash ai-agent/run.sh uret`
+(`OLLAMA_URL`, `OLLAMA_NUM_CTX` ve diğer ayarlar: [ai-agent/README.md](ai-agent/README.md#yerel-model-ollama)).
 
 **Bilerek test silmek.** [ai-agent/kabul-edilen-test-silmeleri.txt](ai-agent/kabul-edilen-test-silmeleri.txt)
 dosyasına `test kimliği | gerekçe` yazılır. Bu yalnızca K4'ü kapatır; silme kapsamı düşürüyorsa K3 ve K5 yine
