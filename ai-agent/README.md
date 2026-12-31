@@ -23,7 +23,7 @@ Cikti: `ai-agent/target/rapor/` altinda `rapor.md`, `rapor.html`, `ozet.json`.
 ## Pipeline'da: "AI Agent Test" asamasi
 
 Jenkins (`Jenkinsfile`) ve GitHub Actions (`.github/workflows/ci.yml`) E2E testlerinden sonra `ci.sh` ile
-ajani `--kati` modunda calistirir. K1-K6'dan biri kalirsa pipeline kirmizi olur. Testler yeniden kosulmaz.
+ajani `--kati` modunda calistirir. K1-K6'dan biri kalirsa pipeline kirmizi olur ve Deploy asamasi calismaz. Testler yeniden kosulmaz.
 
 | Adim | Komut | Girdi |
 |---|---|---|

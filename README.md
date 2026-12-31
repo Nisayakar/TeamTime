@@ -74,7 +74,8 @@ Görev durumları:
 # 🔁 CI/CD Pipeline
 
 Jenkins (`Jenkinsfile`) ana hattır; GitHub Actions (`.github/workflows/ci.yml`) aynı aşamaları yedek olarak koşar.
-Bir aşama başarısız olursa sonrakiler çalışmaz. Deploy aşaması henüz yoktur.
+Sıra: Code Commit → Unit Test → Integration Test → E2E Test → AI Agent Test → Deploy.
+Bir aşama başarısız olursa sonrakiler çalışmaz ve deploy yapılmaz.
 
 | Aşama | Ne yapar |
 |---|---|
@@ -85,6 +86,7 @@ Bir aşama başarısız olursa sonrakiler çalışmaz. Deploy aşaması henüz y
 | Integration Test | Ayrı test veritabanında integration testleri. |
 | E2E Test | Selenium testleri. |
 | AI Agent Test | Keşif testleri ve AI ajanının kapsam/test denetimi (`ai-agent/README.md`). |
+| Deploy | Jenkins: bu makinedeki uygulama güncellenir. Actions: imajlar ghcr.io'ya yayınlanır. |
 
 AI ajanı şu durumlarda pipeline'ı durdurur:
 
@@ -99,6 +101,47 @@ AI ajanı şu durumlarda pipeline'ı durdurur:
 
 Kararı yalnızca bu kurallar verir; LLM (Gemini) yalnızca yorum ve öneri yazar, yoksa da pipeline çalışır.
 Sonuçlar Jenkins build sayfasında (test sonuçları, kapsam, AI Agent Raporu) ve Actions iş özetinde görünür.
+
+## Deploy (Jenkins)
+
+Yalnızca `main`'de ve önceki tüm aşamalar başarılıysa çalışır; aynı commit için atlanan (`NOT_BUILT`) build deploy
+yapmaz. `deploy/deploy.sh`, `docker-compose.yml`'deki **yalnızca backend ve frontend** servislerini (8085, 3000)
+günceller; `db`, `mailpit`, `jenkins`, `ngrok` ve volume'lar (`db-data`, `uploads`) olduğu gibi kalır.
+
+1. İmajlar commit SHA'sıyla etiketlenir: `teamtime-backend:<sha>`, `teamtime-frontend:<sha>`.
+2. Çalışan imajlar `:onceki` olarak işaretlenir.
+3. Önce backend (sağlıklı olana kadar beklenir), sonra frontend yeniden oluşturulur. Geçiş sırasında uygulama
+   kısa süre (yaklaşık bir dakikaya kadar) yanıt vermeyebilir.
+4. Sağlık kontrolü ve smoke test: sağlık ucu 200, giriş sayfası açılıyor, `/api/login` yanlış bilgiye 401 dönüyor,
+   frontend ve backend yeni commit'i taşıyor.
+5. Başarılıysa imajlar `:latest` olur (en yeni 3 SHA etiketi saklanır). Başarısızsa **rollback**: `:onceki`
+   imajlarla eski sürüme dönülür, sağlık kontrolü yapılır ve build kırmızı olur.
+
+Rollback yalnızca imajları geri alır. Veritabanı şeması geri alınmaz (`ddl-auto=update` yalnızca ekleme yapar);
+sütun silen ya da anlam değiştiren bir değişiklikte bu yetmez.
+
+**Hangi sürüm çalışıyor?**
+
+- Jenkins build açıklaması: `Deploy: <sha>` ya da `ROLLBACK: <sha> basarisiz, calisan: <sha>`
+- Frontend: http://localhost:3000/version.json
+- Backend: `docker compose exec backend printenv APP_VERSION`
+
+Elle `docker compose up -d --build` ile derlenen sürüm `yerel` görünür.
+
+**Gizli değerler.** Kaynak yine kökteki `.env`'dir: compose bunları Jenkins'e secret (`/run/secrets`) olarak verir,
+JCasC `deploy-*` credential'larını oluşturur ve Jenkinsfile bunları yalnızca Deploy adımında `withCredentials` ile
+açar. Böylece değerler depoda ve Jenkins'in ortam değişkenlerinde durmaz, logda maskelenir ve deploy'un ihtiyacı
+olmayan değerler (ngrok, webhook) bu adıma verilmez. Veritabanı kullanıcı adı gizli sayılmaz; integration
+testlerinin kullandığı `TEST_DB_USERNAME`'den alınır. `.env` dosyasını Jenkins'e bağlamak her build adımına tüm
+değerleri açardı. Bu, `docker.sock` yetkisine karşı bir koruma değildir (aşağıdaki güvenlik notu geçerlidir).
+`.env`'de bir değer değişirse `docker compose up -d jenkins` gerekir. `ADMIN_*` satırları boş olabilir ama
+dosyada bulunmalıdır.
+
+## Deploy (GitHub Actions)
+
+Actions bu makineye erişemez. `main`'e push'ta tüm işler geçerse `Deploy (imaj yayını)` işi
+`ghcr.io/<sahip>/teamtime-backend` ve `teamtime-frontend` imajlarını commit SHA etiketiyle yayınlar. Yalnızca
+`GITHUB_TOKEN` kullanır; pull request'te çalışmaz.
 
 
 ---

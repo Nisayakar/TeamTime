@@ -30,6 +30,8 @@ export E2E_PROJE=teamtime-e2e-ajan E2E_FRONTEND_PORT=3200 E2E_MAILPIT_PORT=8126 
 bash e2e/run.sh up
 ```
 
+Jenkins, Deploy aşamasına gelince bellek açılsın diye E2E ortamını geçişten önce kapatır.
+
 ## Pipeline'da keşif testleri
 
 "AI Agent Test" aşamasının keşif adımı (`bash ai-agent/ci.sh kesif`) Selenium testlerinden sonra, ortam
