@@ -24,8 +24,14 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # Surum: Deploy asamasi APP_VERSION=<commit SHA> verir (deploy/deploy.sh); verilmezse ":latest"
+  # (son basarili deploy) kullanilir ve elle derlenen imaj "yerel" surumunu tasir.
   backend:
-    build: ./backend
+    image: teamtime-backend:${APP_VERSION:-latest}
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-yerel}
     depends_on:
       db:
         condition: service_healthy
@@ -61,9 +67,11 @@ services:
       start_period: 30s
 
   frontend:
+    image: teamtime-frontend:${APP_VERSION:-latest}
     build:
       context: ./frontend
       args:
+        APP_VERSION: ${APP_VERSION:-yerel}
         VITE_API_BASE_URL: /api
         VITE_FORMSPREE_FORM_ID: ${VITE_FORMSPREE_FORM_ID:-}
         VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
@@ -87,6 +95,9 @@ services:
       # Integration testleri için (ayrı test veritabanı, bkz. Jenkinsfile)
       TEST_DB_USERNAME: ${DB_USERNAME}
       TEST_DB_PASSWORD: ${DB_PASSWORD}
+      # Deploy asamasinda frontend imajina gomulen, gizli olmayan degerler
+      VITE_FORMSPREE_FORM_ID: ${VITE_FORMSPREE_FORM_ID:-}
+      VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
     # Jenkins (uid 1000) docker.sock'a erişebilsin diye soketin grubu eklenir: Docker Desktop'ta
     # soket root grubundadır (0, varsayılan); Linux'ta DOCKER_GID=$(getent group docker | cut -d: -f3).
     # GÜVENLİK: docker.sock'a erişim, ana makinede root yetkisine eşdeğerdir. Pipeline'ı değiştirebilen
@@ -99,9 +110,16 @@ services:
     # konur, JCasC oradan "gemini-api-key" credential'ını oluşturur.
     secrets:
       - GEMINI_API_KEY
+      # Deploy aşamasının gizli değerleri; aynı yolla "deploy-*" credential'ları olur
+      - DEPLOY_DB_PASSWORD
+      - DEPLOY_JWT_SECRET
+      - DEPLOY_VERIFICATION_CODE_SECRET
+      - DEPLOY_ADMIN_EMAIL
+      - DEPLOY_ADMIN_USERNAME
+      - DEPLOY_ADMIN_PASSWORD
     volumes:
       - jenkins_home:/var/jenkins_home
-      # E2E aşaması (teamtime-e2e ortamı) ve ileride deploy için
+      # E2E ve Deploy aşamaları için
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
@@ -126,6 +144,19 @@ secrets:
   # .env'deki değerden; boş olabilir ama satır .env'de bulunmalıdır (bkz. .env.example)
   GEMINI_API_KEY:
     environment: GEMINI_API_KEY
+  # ADMIN_* satırları boş olabilir ama .env'de bulunmalıdır
+  DEPLOY_DB_PASSWORD:
+    environment: DB_PASSWORD
+  DEPLOY_JWT_SECRET:
+    environment: JWT_SECRET
+  DEPLOY_VERIFICATION_CODE_SECRET:
+    environment: VERIFICATION_CODE_SECRET
+  DEPLOY_ADMIN_EMAIL:
+    environment: ADMIN_EMAIL
+  DEPLOY_ADMIN_USERNAME:
+    environment: ADMIN_USERNAME
+  DEPLOY_ADMIN_PASSWORD:
+    environment: ADMIN_PASSWORD
 
 volumes:
   db-data:

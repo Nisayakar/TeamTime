@@ -22,7 +22,7 @@ pipeline {
         timeout(time: 45, unit: 'MINUTES')
     }
 
-    // Aşamalar: Code Commit (Checkout) -> Build -> Unit -> Run -> Integration -> E2E -> AI Agent Test.
+    // Aşamalar: Code Commit (Checkout) -> Build -> Unit -> Run -> Integration -> E2E -> AI Agent Test -> Deploy.
     // Biri başarısız olursa sonrakiler koşulmaz; sonuçlar post bölümünde raporlanır.
     stages {
         stage('Checkout') {
@@ -30,6 +30,7 @@ pipeline {
                 script {
                     // Tam geçmiş çekilir (sığ klon yok): ajan son başarılı build'in commit'iyle karşılaştırır
                     def scmBilgisi = checkout(scm)
+                    env.DAL = scmBilgisi.GIT_BRANCH ?: ''
                     sh 'git log -1 --pretty=format:"Commit: %h%n%B"'
 
                     // Aynı push hem webhook hem pollSCM ile iki build başlatabilir: ikincisi test etmeden biter.
@@ -224,12 +225,57 @@ pipeline {
                 }
             }
         }
+
+        // Yalnızca main ve yalnızca önceki tüm aşamalar başarılıysa. Asıl uygulamanın (docker-compose.yml)
+        // backend ve frontend'i güncellenir; sağlık kontrolü ya da smoke test kalırsa önceki sürüme dönülür.
+        stage('Deploy') {
+            when {
+                allOf {
+                    not { environment name: 'TEKRAR', value: '1' }
+                    expression { env.DAL in ['origin/main', 'refs/heads/main', 'main'] }
+                    expression { currentBuild.currentResult == 'SUCCESS' }
+                }
+            }
+            steps {
+                script { env.DEPLOY_BASLADI = '1' }
+                // E2E ortamının işi bitti: bellek açılsın diye geçişten önce kapatılır
+                sh '''
+                    docker network disconnect -f "${E2E_PROJE}_default" "$(hostname)" 2>/dev/null || true
+                    bash e2e/run.sh down
+                '''
+                // Gizli değerler yalnızca bu adıma verilir ve logda maskelenir
+                withCredentials([
+                        string(credentialsId: 'deploy-db-password', variable: 'DB_PASSWORD'),
+                        string(credentialsId: 'deploy-jwt-secret', variable: 'JWT_SECRET'),
+                        string(credentialsId: 'deploy-verification-code-secret', variable: 'VERIFICATION_CODE_SECRET'),
+                        string(credentialsId: 'deploy-admin-email', variable: 'ADMIN_EMAIL'),
+                        string(credentialsId: 'deploy-admin-username', variable: 'ADMIN_USERNAME'),
+                        string(credentialsId: 'deploy-admin-password', variable: 'ADMIN_PASSWORD')
+                ]) {
+                    // DB kullanıcı adı gizli değildir (proje adıyla aynı olabilir; maskelenirse log okunmaz olur)
+                    sh 'DB_USERNAME="$TEST_DB_USERNAME" bash deploy/deploy.sh "$TEST_EDILEN_COMMIT"'
+                }
+            }
+            post {
+                always {
+                    script {
+                        if (fileExists('deploy/target/durum.txt')) {
+                            currentBuild.description = readFile('deploy/target/durum.txt').trim()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     post {
         // Sıra: failure (E2E ortamı henüz ayakta, logu okunabilir), sonra cleanup.
         failure {
             script {
+                // Deploy hatası test hatası değildir: nedeni konsolda (deploy.sh) yazar
+                if (env.DEPLOY_BASLADI == '1') {
+                    return
+                }
                 // Hata analizi build sonucunu değiştirmez ve asıl hatayı gizlemez
                 try {
                     timeout(time: 10, unit: 'MINUTES') {

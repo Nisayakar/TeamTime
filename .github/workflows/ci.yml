@@ -714,6 +714,40 @@ jobs:
           path: ai-agent/target/rapor/
           if-no-files-found: ignore
 
+  # Asıl deploy Jenkins'tedir (Actions bu makineye erişemez). Burada yalnızca, main'de tüm işler
+  # geçince imajlar GitHub Container Registry'ye commit SHA'sıyla yayınlanır. Ek secret gerekmez.
+  deploy:
+    name: Deploy (imaj yayını)
+    needs: [unit-test, frontend-test, integration-test, e2e-test, ai-agent-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+
+      - name: ghcr.io'ya giriş
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: İmajları derle ve yayınla
+        run: |
+          sahip="${GITHUB_REPOSITORY_OWNER,,}"      # imaj adları küçük harf olmalı
+          echo "## Yayınlanan imajlar" >> "$GITHUB_STEP_SUMMARY"
+          for servis in backend frontend; do
+            imaj="ghcr.io/$sahip/teamtime-$servis:$GITHUB_SHA"
+            docker build --build-arg APP_VERSION="$GITHUB_SHA" \
+              --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              -t "$imaj" "$servis"
+            docker push "$imaj"
+            echo "- \`$imaj\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
   hata-analizi:
     name: Hata Analizi
     needs: [unit-test, frontend-test, integration-test, e2e-test, ai-agent-test]

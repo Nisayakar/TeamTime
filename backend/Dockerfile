@@ -17,5 +17,9 @@ WORKDIR /app
 COPY --from=build /app/target/backend-*.jar app.jar
 # Ek dosyaları ve profil resimleri /app/uploads altına yazılır (compose'da volume).
 RUN mkdir -p /app/uploads
+# Deploy edilen commit (imaj etiketi ve ortam degiskeni). Sonda: onceki katmanlar onbellekten gelsin.
+ARG APP_VERSION=bilinmiyor
+LABEL org.opencontainers.image.revision=$APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 EXPOSE 8085
 ENTRYPOINT ["java", "-jar", "app.jar"]

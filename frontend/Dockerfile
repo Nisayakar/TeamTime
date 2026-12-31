@@ -17,4 +17,8 @@ RUN npm run build
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# Deploy edilen commit: imaj etiketi ve http://<adres>/version.json
+ARG APP_VERSION=bilinmiyor
+LABEL org.opencontainers.image.revision=$APP_VERSION
+RUN printf '{"commit":"%s"}' "$APP_VERSION" > /usr/share/nginx/html/version.json
 EXPOSE 80
