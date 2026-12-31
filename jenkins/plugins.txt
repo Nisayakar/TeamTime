@@ -11,3 +11,4 @@ ws-cleanup
 credentials-binding
 copyartifact
 htmlpublisher
+locale

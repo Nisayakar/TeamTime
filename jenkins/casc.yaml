@@ -26,6 +26,43 @@ credentials:
               id: "gemini-api-key"
               description: "AI ajanı için Gemini API anahtarı (boş olabilir: ajan LLM'siz çalışır)"
               secret: "${GEMINI_API_KEY:-}"
+          # Deploy aşaması: değerler .env'den compose secret olarak gelir (/run/secrets/DEPLOY_*)
+          - string:
+              scope: GLOBAL
+              id: "deploy-db-password"
+              description: "Deploy: veritabanı şifresi"
+              secret: "${DEPLOY_DB_PASSWORD:-}"
+          - string:
+              scope: GLOBAL
+              id: "deploy-jwt-secret"
+              description: "Deploy: JWT imzalama anahtarı"
+              secret: "${DEPLOY_JWT_SECRET:-}"
+          - string:
+              scope: GLOBAL
+              id: "deploy-verification-code-secret"
+              description: "Deploy: doğrulama kodu anahtarı"
+              secret: "${DEPLOY_VERIFICATION_CODE_SECRET:-}"
+          - string:
+              scope: GLOBAL
+              id: "deploy-admin-email"
+              description: "Deploy: ilk yönetici e-postası"
+              secret: "${DEPLOY_ADMIN_EMAIL:-}"
+          - string:
+              scope: GLOBAL
+              id: "deploy-admin-username"
+              description: "Deploy: ilk yönetici kullanıcı adı"
+              secret: "${DEPLOY_ADMIN_USERNAME:-}"
+          - string:
+              scope: GLOBAL
+              id: "deploy-admin-password"
+              description: "Deploy: ilk yönetici şifresi"
+              secret: "${DEPLOY_ADMIN_PASSWORD:-}"
+
+# Arayüz dili: tarayıcının dili ne olursa olsun İngilizce (locale eklentisi)
+appearance:
+  locale:
+    systemLocale: "en_US"
+    ignoreAcceptLanguage: true
 
 unclassified:
   location:
