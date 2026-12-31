@@ -100,7 +100,7 @@ class TaskAttachmentServiceTests {
         ReflectionTestUtils.setField(ekServisi, "uploadDir", yuklemeDizini.toString());
         eskiLocale = Locale.getDefault();
         if (testBilgisi.getTags().contains(TURKCE_LOCALE)) {
-            Locale.setDefault(new Locale("tr", "TR"));
+            Locale.setDefault(Locale.of("tr", "TR"));
         }
     }
 

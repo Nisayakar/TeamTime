@@ -79,7 +79,7 @@ class TeamInvitationServiceTests {
     void turkceLocaleAyarla(TestInfo testBilgisi) {
         eskiLocale = Locale.getDefault();
         if (testBilgisi.getTags().contains(TURKCE_LOCALE)) {
-            Locale.setDefault(new Locale("tr", "TR"));
+            Locale.setDefault(Locale.of("tr", "TR"));
         }
     }
 

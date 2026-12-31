@@ -19,7 +19,7 @@ class TeamRoleTests {
     @BeforeEach
     void turkceLocaleAyarla() {
         eskiLocale = Locale.getDefault();
-        Locale.setDefault(new Locale("tr", "TR"));
+        Locale.setDefault(Locale.of("tr", "TR"));
     }
 
     @AfterEach

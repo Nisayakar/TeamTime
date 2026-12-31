@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -83,10 +83,10 @@ class SifreSifirlamaGuvenlikTests {
     @Autowired
     private MailOutboxRepository gidenKutusuDeposu;
 
-    @MockBean
+    @MockitoBean
     private VerificationCodeGenerator kodUretici;
 
-    @MockBean
+    @MockitoBean
     private JavaMailSender postaGonderici;
 
     /** Önceki testten kalan bekleyen mail, gönderim sayılarını bozmasın. */
