@@ -18,6 +18,8 @@ Gerekenler: JDK 21, Maven, Node, git. Integration testleri icin `docker compose 
 Secenekler: `--karsilastir <ref>` (varsayilan `HEAD~1`; ref bulunamazsa yine `HEAD~1`), `--kati`, `--kurallar K1,K4`, `--llm-yok`,
 `--onceki <ozet.json>`, `--cikti <klasor>`.
 
+Ajanin kendi testleri: `mvn -f ai-agent/pom.xml test` (pipeline'da kosulmaz).
+
 Cikti: `ai-agent/target/rapor/` altinda `rapor.md`, `rapor.html`, `ozet.json`.
 
 ## Pipeline'da: "AI Agent Test" asamasi
@@ -103,7 +105,7 @@ istegi (yeniden denemeler dahil) ve yanit veren model yazar.
 
 ## Gereksinimler
 
-`gereksinimler.json` vizyon/kapsam PDF'lerinden LLM ile bir kez uretilip gozden gecirilir ve commitlenir
+`gereksinimler.json`, `docs/` altindaki vizyon/kapsam PDF'lerinden LLM ile bir kez uretilip gozden gecirilir ve commitlenir
 (`durum`: `uygulandi` / `kapsam_disi`). Her kosuda testlerle eslestirilir (LLM varsa LLM, yoksa anahtar
 kelime); raporda "Testi olmayan gereksinimler" ve "Planlanan, henuz uygulanmamis" bolumleri cikar.
 Kapi kurali degildir.

@@ -36,7 +36,7 @@ jobs:
         run: cp target/jacoco.exec target/jacoco-unit.exec
 
       - name: AI ajanı girdisini kaydet
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-girdi-unit
           path: |
@@ -153,14 +153,14 @@ jobs:
 
       - name: Test raporlarını kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-raporlari
           path: backend/target/surefire-reports/
 
       - name: Kapsam raporunu kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: unit-kapsam-raporu
           path: backend/target/site/jacoco/
@@ -199,7 +199,7 @@ jobs:
             '--coverage.exclude=src/test/**' '--coverage.exclude=src/**/*.d.ts'
 
       - name: AI ajanı girdisini kaydet
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-girdi-frontend
           path: frontend/coverage/coverage-final.json
@@ -277,7 +277,7 @@ jobs:
 
       - name: Test raporunu kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-test-raporu
           path: frontend/reports/
@@ -328,7 +328,7 @@ jobs:
         run: mvn -B test -Dtest='com/teamtime/integration/**' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: AI ajanı girdisini kaydet
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-girdi-integration
           path: backend/target/jacoco.exec
@@ -443,14 +443,14 @@ jobs:
 
       - name: Test raporlarını kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: integration-test-raporlari
           path: backend/target/surefire-reports/
 
       - name: Kapsam raporunu kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: integration-kapsam-raporu
           path: backend/target/site/jacoco/
@@ -502,7 +502,7 @@ jobs:
         run: bash ai-agent/ci.sh kesif
 
       - name: Keşif sonucunu kaydet
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-girdi-kesif
           path: ai-agent/target/rapor/kesif.*
@@ -597,14 +597,14 @@ jobs:
 
       - name: Test raporlarını kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-test-raporlari
           path: e2e/target/surefire-reports/
 
       - name: Ekran görüntülerini kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-ekran-goruntuleri
           path: e2e/target/screenshots/
@@ -640,25 +640,25 @@ jobs:
             ai-agent/pom.xml
 
       - name: Unit Test çıktısını indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: ai-girdi-unit
           path: backend/target
 
       - name: Integration Test çıktısını indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: ai-girdi-integration
           path: backend/target
 
       - name: Frontend kapsamını indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: ai-girdi-frontend
           path: frontend/coverage
 
       - name: Keşif sonucunu indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ai-girdi-kesif
@@ -700,7 +700,7 @@ jobs:
 
       - name: Ajan logunu kaydet
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-agent-log
           path: ai-agent/target/log/karar.log
@@ -708,7 +708,7 @@ jobs:
 
       - name: Ajan raporunu kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ai-agent-raporu
           path: ai-agent/target/rapor/
@@ -768,21 +768,21 @@ jobs:
           cache-dependency-path: ai-agent/pom.xml
 
       - name: Test raporlarını indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: '*-test-raporlari'
           path: hata-girdi
 
       - name: Frontend test raporunu indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: frontend-test-raporu
           path: hata-girdi/frontend
 
       - name: Ajan logunu indir
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ai-agent-log
@@ -801,7 +801,7 @@ jobs:
 
       - name: Hata analizini kaydet
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: hata-analizi
           path: ai-agent/target/rapor/hata-analizi.md

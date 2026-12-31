@@ -1,3 +1,7 @@
 node_modules/
 .env
 deploy/target/
+
+# Uygulamanin calisirken yazdigi kullanici dosyalari
+backend/uploads/
+frontend/reports/

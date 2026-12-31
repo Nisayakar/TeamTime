@@ -231,7 +231,7 @@ public final class Ajan {
     int gereksinimUret() throws IOException {
         Map<String, String> belgeler = new LinkedHashMap<>();
         for (String ad : GereksinimUretici.BELGELER) {
-            Path pdf = ayar.kok().resolve(ad);
+            Path pdf = ayar.kok().resolve("docs").resolve(ad);
             if (Files.isRegularFile(pdf)) {
                 belgeler.put(ad, GereksinimUretici.pdfMetni(pdf));
             } else {
