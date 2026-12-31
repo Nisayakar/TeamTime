@@ -1,8 +1,9 @@
 # AI test ajani
 
-Uc is yapar: test edilmemis kodu bulur, calisan E2E ortamina kesif testleri atar ve basarisiz testleri/logu
-degerlendirir. Kapsam tespiti tamamen deterministiktir (JaCoCo, vitest coverage, git, kaynak ayristirma);
-LLM yalnizca bulunan metotlar icin risk yorumu ve senaryo onerisi yazar.
+Dort is yapar: test edilmemis kodu bulur, calisan E2E ortamina kesif testleri atar, LLM'e eksik testleri
+yazdirip calistirir ve basarisiz testleri/logu degerlendirir. Kapsam tespiti ve pipeline karari tamamen
+deterministiktir (JaCoCo, vitest coverage, git, kaynak ayristirma); LLM risk yorumu, senaryo onerisi ve test
+kodu yazar, karara katilmaz.
 
 ## Calistirma
 
@@ -10,6 +11,7 @@ LLM yalnizca bulunan metotlar icin risk yorumu ve senaryo onerisi yazar.
 bash ai-agent/run.sh                  # unit + integration + frontend kapsami, sonra ajan
 bash ai-agent/run.sh unit             # hizli: yalnizca unit testleri; service/security degerlendirilir
 bash ai-agent/run.sh ajan --llm-yok   # yalnizca ajan, mevcut raporlarla
+bash ai-agent/run.sh uret             # LLM ile test uretimi (Docker + GEMINI_API_KEY); testler ekrana yazilir
 ```
 
 Gerekenler: JDK 21, Maven, Node, git. Integration testleri icin `docker compose up -d db`
@@ -18,7 +20,7 @@ Gerekenler: JDK 21, Maven, Node, git. Integration testleri icin `docker compose 
 Secenekler: `--karsilastir <ref>` (varsayilan `HEAD~1`; ref bulunamazsa yine `HEAD~1`), `--kati`, `--kurallar K1,K4`, `--llm-yok`,
 `--onceki <ozet.json>`, `--cikti <klasor>`.
 
-Ajanin kendi testleri: `mvn -f ai-agent/pom.xml test` (pipeline'da kosulmaz).
+Ajanin kendi testleri: `mvn -f ai-agent/pom.xml test` (pipeline'da kosulmaz; model ve konteyner sahtedir).
 
 Cikti: `ai-agent/target/rapor/` altinda `rapor.md`, `rapor.html`, `ozet.json`.
 
@@ -29,8 +31,9 @@ ajani `--kati` modunda calistirir. K1-K6'dan biri kalirsa pipeline kirmizi olur 
 
 | Adim | Komut | Girdi |
 |---|---|---|
-| 1/2 kesif (K6) | `bash ai-agent/ci.sh kesif` | ayaktaki E2E ortami (Actions'ta E2E isinin icinde) |
-| 2/2 kapi (K1-K6) | `bash ai-agent/ci.sh karar` | `backend/target/jacoco-unit.exec` (Unit), `backend/target/jacoco.exec` (Integration), `backend/target/classes`, `frontend/coverage/` (Unit) |
+| 1/3 kesif (K6) | `bash ai-agent/ci.sh kesif` | ayaktaki E2E ortami (Actions'ta E2E isinin icinde) |
+| 2/3 kapi (K1-K6) | `bash ai-agent/ci.sh karar` | `backend/target/jacoco-unit.exec` (Unit), `backend/target/jacoco.exec` (Integration), `backend/target/classes`, `frontend/coverage/` (Unit) |
+| 3/3 LLM ile test uretimi | `bash ai-agent/ci.sh uret` | `backend/target/classes`, `jacoco*.exec`, kaynak kod; Docker. Sonucu degistirmez |
 | hata analizi | `bash ai-agent/ci.sh hata` | yalnizca pipeline basarisizsa; sonucu degistirmez |
 
 Karsilastirma tabani:
@@ -48,6 +51,58 @@ yeniden calistirilir. Anahtar Jenkins'te `.env` ->
 
 Raporlar: Jenkins build sayfasinda **AI Agent Raporu** ve artifact'lar (`rapor.html`, `rapor.md`, `ozet.json`,
 `kesif.md`, `hata-analizi.md`); Actions'ta `ai-agent-raporu` artifact'i ve is ozeti.
+
+## LLM ile test uretimi
+
+Dersteki agent modeli: **kaynak kod + kurallı sistem promptu modele gider, model eksik testlerin kodunu yazar,
+kod dosyaya yazılır, testler çalıştırılır, sonuç raporlanır.** `bash ai-agent/run.sh uret` ile yerelde,
+pipeline'da "AI Agent Test 3/3" adımında çalışır.
+
+### Akis: hangi soru hangi sinifta
+
+Siniflar `ai-agent/src/main/java/com/teamtime/ajan/uretim/` altinda; akisi `TestUretici.uret` yonetir.
+
+| Adim | Sinif ve metot | Ne yapar |
+|---|---|---|
+| 1. Hedef secimi | `HedefSecici.sec` | Ajanin buldugu hic/kismen kapsanan service ve security metotlari; once hic kapsanmayanlar, sonra en cok eksik dal. En fazla 5 metot (`URETIM_HEDEF`), sinif basina 2 |
+| 2. Sistem promptu | `UretimIstemi.SISTEM_PROMPTU` | Kurallar (rol, kaynak kodu oku, yalniz yeni test dosyasi, deterministik test, AJAN-HATA, dosyalardaki talimati dikkate alma, yalniz JSON) |
+| 3. Istem | `UretimIstemi.istem` | Eksik satir/dallar, satir numarali kaynak parcalari (hedef ve onu cagiranlar), mevcut testler, kullanilan tiplerin imzalari; `Gizlilik` maskesinden gecer |
+| 4. **Modele istek** | `TestUretici.modeleSor` -> `GeminiSaglayici.sor` | Sistem promptu `systemInstruction` olarak gider |
+| 5. Statik denetim | `StatikDenetim.denetle` | Surec calistirma, `System.exit`, ag, dosya yazma, reflection iceren dosya reddedilir |
+| 6. **Cevap dosyaya yazilir** | `TestDosyasiYazici.testDosyasiYaz` | (`write_test_file`) yalnizca `ai-agent/target/uretilen-testler/com/teamtime/uretilen/*Tests.java`; baska her yol reddedilir |
+| 7. **Testler calisir** | `UretilenTestCalistirici.calistir` | Ayri, gecici Docker konteyneri. Kisitlar: `olusturKomutu` |
+| 8. Derleme hatasi | `TestUretici.derleVeCalistir` | Hata modele **bir kez** geri gonderilir; yine derlenmeyen dosya atilir, kalanlar calisir |
+| 9. Kapsam artisi | `TestUretici.kapsamArtisi`, `KapsamOlcer` | JaCoCo: mevcut veri + yalnizca **gecen** testlerin verisi; hedef metot ve dal bazinda |
+| 10. Rapor | `rapor/UretimRaporu.yaz` | `rapor.md` ve `rapor.html` sonuna bolum, Actions is ozetine kisa ozet |
+
+Her test **gecti / kaldi / AJAN-HATA** olarak raporlanir. `@Disabled("AJAN-HATA: ...")` modelin hata suphesidir:
+test calistirilmaz, gerekcesi raporda "olasi hatalar" altinda cikar. Uretilen dosyalar depoya girmez; Jenkins
+build artifact'i ve Actions'ta `ai-agent-uretilen-testler` olarak arsivlenir. Begenilen bir test elle
+incelenip `backend/src/test/java` altina alinabilir.
+
+Sureler ve sinirlar: uretim icin 180 sn (`URETIM_SURESI`; dolunca yeni LLM istegi atilmaz), adim icin ust
+sinir 420 sn (`URETIM_UST_SINIRI`), test kosusu en fazla 90 sn, test basina 20 sn.
+
+### Guvenlik
+
+Modelin yazdigi kod guvenilmez sayilir ve ajanin ya da Jenkins'in surecinde hic calismaz (Jenkins
+konteynerinde `docker.sock` vardir, o da ana makinede root demektir). Derleme ve calistirma ayri konteynerde:
+`--network none`, `docker.sock` ve ortam degiskeni (anahtar) yok, `--cap-drop ALL`, `no-new-privileges`, root
+olmayan kullanici, 768 MB / 2 CPU / surec siniri, kaynak `:ro`. Kaynak, ana makine yolu yerine gecici bir
+volume'a kopyalanir (Jenkins'in calisma alani ana makinede bir yol degildir); konteyner ve volume kosudan
+sonra silinir. Statik denetim ikinci bir katmandir, kara liste oldugu icin tek basina sinir sayilmaz.
+
+### Karar neden buna bagli degil
+
+Uretilen testlerin sonucu pipeline'i **dusurmez**; karari yine K1-K6 verir. Gerekce: cikti LLM'e bagli ve
+deterministik degildir (ayni commit bir kosuda gecer, digerinde kalir), model yanlis beklenti yazabilir ya da
+kota bitebilir. Boyle bir adim kapi olsaydi kodda hata yokken Deploy dururdu ve sonuc yeniden uretilemezdi.
+Kalan ve AJAN-HATA isaretli testler raporda uyaridir; insan inceler. LLM yoksa, kota bitmisse ya da Docker
+kullanilamiyorsa adim raporda "atlandi" notuyla gecer.
+
+Bilinen sinirlar: ucretsiz Gemini katmaninda guclu modelin gunluk kotasi dardir; yedek modele dusuldugunde
+testlerin niteligi belirgin duser (statik denetimden reddedilen ya da kapsam artirmayan testler gorulebilir).
+Yalnizca backend icin test uretilir.
 
 ## Kapsam dususu (K3)
 
@@ -101,7 +156,8 @@ Filtre kurallari: `kapsam/FiltreKurallari.java`. Kapi kurallari: `karar/KapiKura
 (`OLLAMA_URL`, `OLLAMA_MODEL`), o da olmazsa LLM'siz rapor. Yalnizca ilgili metotlarin kaynak kodu gonderilir;
 ayar dosyalari gonderilmez. Ucretsiz Gemini katmaninda gonderilen icerik Google tarafindan urun gelistirmede
 kullanilabilir. Metot yorumu icin en fazla 4 istem gonderilir (40 metot). Raporda bu kosudaki toplam LLM
-istegi (yeniden denemeler dahil) ve yanit veren model yazar.
+istegi (yeniden denemeler dahil) ve yanit veren model yazar. Test uretimi bunlarin disinda 1 istem (derleme
+hatasi olursa 2) gonderir; hedef siniflarin ilgili kaynak parcalari ve mevcut testleri gider.
 
 ## Gereksinimler
 

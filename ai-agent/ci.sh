@@ -10,6 +10,8 @@
 #   ci.sh karar   K1-K6 kapisi; ihlalde cikis kodu 1. kesif.json varsa K6 da girer
 #                   TABAN_COMMIT  son basarili build'in commit'i (bos ya da bulunamazsa HEAD~1)
 #                   ONCEKI_OZET   son basarili build'in ozet.json'u (yoksa K3 atlanir)
+#   ci.sh uret    LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir; sonucu degistirmez,
+#                   her zaman 0 doner. karar'dan sonra kosulur (rapora bolum ekler)
 #   ci.sh ozet    rapor.md'nin kisa hali (GitHub Actions is ozeti icin)
 #   ci.sh hata    hata analizi; pipeline sonucunu degistirmez, her zaman 0 doner
 #
@@ -43,7 +45,7 @@ ajan() {
 }
 
 kesif() {
-  echo "=== AI Agent Test 1/2: kesif testleri (K6), ayaktaki E2E ortami ==="
+  echo "=== AI Agent Test 1/3: kesif testleri (K6), ayaktaki E2E ortami ==="
   local kod=0
   timeout "$LLM_SURESI" bash ai-agent/run.sh kesif --kati ${LLM[@]+"${LLM[@]}"} || kod=$?
   if [ "$kod" = 124 ] && [ -z "${LLM[*]-}" ]; then
@@ -55,7 +57,7 @@ kesif() {
 }
 
 karar() {
-  echo "=== AI Agent Test 2/2: kapsam ve test denetimi (K1-K6), onceki asamalarin raporlari ==="
+  echo "=== AI Agent Test 2/3: kapsam ve test denetimi (K1-K6), onceki asamalarin raporlari ==="
   local eksik=0 dosya
   for dosya in backend/target/jacoco-unit.exec backend/target/jacoco.exec backend/target/classes \
                frontend/coverage/coverage-final.json; do
@@ -80,7 +82,7 @@ karar() {
   ) || { echo "HATA: JaCoCo raporu uretilemedi."; return 1; }
 
   derle || { echo "HATA: ajan derlenemedi."; return 1; }
-  rm -f "$RAPOR"/rapor.md "$RAPOR"/rapor.html "$RAPOR"/ozet.json
+  rm -f "$RAPOR"/rapor.md "$RAPOR"/rapor.html "$RAPOR"/ozet.json "$RAPOR"/uretim-ozet.md
 
   echo "Karsilastirma tabani: ${TABAN_COMMIT:-(verilmedi: HEAD~1)}"
   local onceki="${ONCEKI_OZET:-.onceki/ozet.json}"
@@ -89,6 +91,32 @@ karar() {
   local LLM_SURESI="$KARAR_LLM_SURESI"
   ajan --kati --karsilastir "${TABAN_COMMIT:-HEAD~1}" --onceki "$onceki" 2>&1 | tee "$LOG/karar.log"
   return "${PIPESTATUS[0]}"
+}
+
+uret() {
+  echo "=== AI Agent Test 3/3: LLM ile test üretimi ==="
+  derle || { echo "UYARI: ajan derlenemedi; test uretimi atlandi."; return 0; }
+  # Uretilen testler ayri konteynerde calisir; etiket yarida kalan kosunun temizligi icindir
+  export URETIM_KIMLIK="${URETIM_KIMLIK:-ci-$$}"
+  if [ -n "${LLM[*]-}" ]; then
+    java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar --test-uret --llm-yok \
+      || echo "UYARI: test uretimi adimi tamamlanamadi."
+    return 0
+  fi
+  local imaj="${URETIM_IMAJI:-maven:3.9-eclipse-temurin-21}"
+  docker image inspect "$imaj" > /dev/null 2>&1 || docker pull -q "$imaj" \
+    || { echo "UYARI: $imaj imaji alinamadi; test uretimi atlandi."; return 0; }
+  env -u GEMINI_API_KEY mvn -B -q -f backend/pom.xml dependency:build-classpath \
+      -Dmdep.outputFile=../ai-agent/target/uretim-sinif-yolu.txt \
+    || { echo "UYARI: backend bagimliliklari cozulemedi; test uretimi atlandi."; return 0; }
+  timeout "${URETIM_UST_SINIRI:-420}" java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar --test-uret \
+    || echo "UYARI: test uretimi adimi tamamlanamadi (pipeline sonucu degismez)."
+  local artik
+  artik="$(docker ps -aq --filter "label=teamtime-uretim=$URETIM_KIMLIK")"
+  [ -z "$artik" ] || docker rm -f -v $artik > /dev/null 2>&1
+  artik="$(docker volume ls -q --filter "label=teamtime-uretim=$URETIM_KIMLIK")"
+  [ -z "$artik" ] || docker volume rm -f $artik > /dev/null 2>&1
+  return 0
 }
 
 ozet() {
@@ -103,6 +131,7 @@ ozet() {
   # Kapi kurallari, uyarilar, kabul edilen silmeler ve ihlaller; uzun tablolar artifact'ta
   awk '/^## /{yaz = /^## (Uyarilar|Kapi kurallari|Gerekcesi kabul edilen test silmeleri|Kural ihlalleri)/} yaz' \
     "$RAPOR/rapor.md" | head -n 150
+  [ ! -f "$RAPOR/uretim-ozet.md" ] || { echo; cat "$RAPOR/uretim-ozet.md"; }
 }
 
 hata() {
@@ -128,7 +157,8 @@ hata() {
 case "${1:-}" in
   kesif) kesif ;;
   karar) karar ;;
+  uret) uret ;;
   ozet) ozet ;;
   hata) hata ;;
-  *) echo "Kullanim: $0 kesif|karar|ozet|hata"; exit 2 ;;
+  *) echo "Kullanim: $0 kesif|karar|uret|ozet|hata"; exit 2 ;;
 esac

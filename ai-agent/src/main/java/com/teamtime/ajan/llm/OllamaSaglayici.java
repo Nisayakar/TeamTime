@@ -34,12 +34,18 @@ public final class OllamaSaglayici implements LlmSaglayici {
 
     @Override
     public String sor(String istem) throws LlmHatasi {
+        return sor(null, istem);
+    }
+
+    @Override
+    public String sor(String sistem, String istem) throws LlmHatasi {
         try {
             HttpRequest istek = HttpRequest.newBuilder(URI.create(adres + "/api/generate"))
                     .timeout(Duration.ofMinutes(5))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of(
-                            "model", model, "prompt", istem, "stream", false, "format", "json"))))
+                            "model", model, "system", sistem == null ? "" : sistem, "prompt", istem,
+                            "stream", false, "format", "json"))))
                     .build();
             // Sunucu yoksa bekleyip durmamak icin once kisa bir yoklama yapilir
             HttpRequest yoklama = HttpRequest.newBuilder(URI.create(adres + "/api/tags"))

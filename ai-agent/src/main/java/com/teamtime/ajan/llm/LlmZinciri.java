@@ -19,10 +19,16 @@ public final class LlmZinciri {
 
     /** @param ayristir yanit beklenen bicimde degilse bos doner */
     public <T> Optional<T> sor(String istem, Function<String, Optional<T>> ayristir) {
+        return sor(null, istem, ayristir);
+    }
+
+    /** @param sistem sistem promptu; null ise yalnizca istem gonderilir */
+    public <T> Optional<T> sor(String sistem, String istem, Function<String, Optional<T>> ayristir) {
         while (!kalan.isEmpty()) {
             LlmSaglayici saglayici = kalan.get(0);
             try {
-                Optional<T> sonuc = ayristir.apply(saglayici.sor(istem));
+                Optional<T> sonuc = ayristir.apply(sistem == null ? saglayici.sor(istem)
+                        : saglayici.sor(sistem, istem));
                 if (sonuc.isPresent()) {
                     kullanilan.add(saglayici.ad());
                     return sonuc;

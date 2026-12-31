@@ -64,6 +64,45 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Uretilen testleri calistirma (konsol baslatici) ve kapsam olcme araclari: target/araclar.
+                 Ajanin sinif yoluna girmezler. JUnit surumu backend'inkiyle (Spring Boot 3.5.4) aynidir. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>araclar</id>
+                        <phase>package</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/araclar</outputDirectory>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.junit.platform</groupId>
+                                    <artifactId>junit-platform-console-standalone</artifactId>
+                                    <version>1.12.2</version>
+                                    <destFileName>junit-console.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.jacoco</groupId>
+                                    <artifactId>org.jacoco.agent</artifactId>
+                                    <version>0.8.16</version>
+                                    <classifier>runtime</classifier>
+                                    <destFileName>jacoco-agent.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.jacoco</groupId>
+                                    <artifactId>org.jacoco.cli</artifactId>
+                                    <version>0.8.16</version>
+                                    <classifier>nodeps</classifier>
+                                    <destFileName>jacoco-cli.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

@@ -208,6 +208,11 @@ pipeline {
                     withCredentials([string(credentialsId: 'gemini-api-key', variable: 'GEMINI_API_KEY')]) {
                         kesif = sh(returnStatus: true, script: 'bash ai-agent/ci.sh kesif')
                         karar = sh(returnStatus: true, script: 'bash ai-agent/ci.sh karar')
+                        // 3/3: LLM eksik testleri yazar; testler ağsız, docker.sock'suz ayrı bir konteynerde
+                        // çalışır. Sonuç yalnızca raporlanır, karara girmez (K1-K6 verir).
+                        withEnv(["URETIM_KIMLIK=jenkins-${env.BUILD_NUMBER}"]) {
+                            sh(returnStatus: true, script: 'bash ai-agent/ci.sh uret')
+                        }
                     }
                     if (kesif != 0 || karar != 0) {
                         def nedenler = []
@@ -219,7 +224,8 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'ai-agent/target/rapor/**', allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'ai-agent/target/rapor/**, ai-agent/target/uretilen-testler/**',
+                            allowEmptyArchive: true
                     publishHTML(target: [reportName: 'AI Agent Raporu', reportDir: 'ai-agent/target/rapor',
                             reportFiles: 'rapor.html', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])
                 }

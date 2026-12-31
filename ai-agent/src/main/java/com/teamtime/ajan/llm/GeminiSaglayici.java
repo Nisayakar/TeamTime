@@ -51,6 +51,11 @@ public final class GeminiSaglayici implements LlmSaglayici {
 
     @Override
     public String sor(String istem) throws LlmHatasi {
+        return sor(null, istem);
+    }
+
+    @Override
+    public String sor(String sistem, String istem) throws LlmHatasi {
         if (!model.matches("[A-Za-z0-9._-]+")) {
             throw new LlmHatasi("gecersiz model adi");
         }
@@ -61,9 +66,13 @@ public final class GeminiSaglayici implements LlmSaglayici {
                 // Kisa yorum isi: uzun "dusunme" zaman asimina yol aciyor
                 uretim.put("thinkingConfig", Map.of("thinkingLevel", "low"));
             }
-            String govde = json.writeValueAsString(Map.of(
+            Map<String, Object> istekGovdesi = new HashMap<>(Map.of(
                     "contents", List.of(Map.of("parts", List.of(Map.of("text", istem)))),
                     "generationConfig", uretim));
+            if (sistem != null) {
+                istekGovdesi.put("systemInstruction", Map.of("parts", List.of(Map.of("text", sistem))));
+            }
+            String govde = json.writeValueAsString(istekGovdesi);
             HttpRequest istek;
             try {
                 // Anahtar URL'ye konmaz; yalnizca baslikta gider

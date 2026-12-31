@@ -6,10 +6,10 @@ import java.util.*;
 
 public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List<Path> raporKlasorleri, Path log,
                            Path kok, String karsilastirma, boolean kati, Set<String> kurallar, boolean llmKapali, boolean yalnizUnit,
-                           Path onceki, Path cikti, List<String> notlar) {
+                           Path onceki, Path cikti, List<String> notlar, Path sinifYolu, boolean ekranaYaz) {
 
     public enum Mod {
-        KAPSAM, GEREKSINIM_URET, KESIF, HATA_ANALIZI
+        KAPSAM, GEREKSINIM_URET, KESIF, HATA_ANALIZI, TEST_URET
     }
 
     public static final String KULLANIM = """
@@ -31,6 +31,9 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
               --hata-analizi        basarisiz testleri ve logu degerlendirir
                 --rapor-klasoru <k>   JUnit XML klasoru (tekrarlanabilir; varsayilan backend surefire)
                 --log <dosya>         son kismi okunacak log
+              --test-uret           LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir (Docker gerekir)
+                --sinif-yolu <dosya>  backend test sinif yolu (varsayilan ai-agent/target/uretim-sinif-yolu.txt)
+                --ekrana-yaz          uretilen test dosyalarini konsola da yazar
             """;
 
     public static AjanAyarlari oku(String[] argumanlar) {
@@ -48,6 +51,8 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
         String mailpitAdresi = null;
         List<Path> raporKlasorleri = new ArrayList<>();
         Path log = null;
+        Path sinifYolu = null;
+        boolean ekranaYaz = false;
         Iterator<String> i = Arrays.asList(argumanlar).iterator();
         while (i.hasNext()) {
             String a = i.next();
@@ -56,6 +61,9 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
                 case "--gereksinim-uret" -> mod = Mod.GEREKSINIM_URET;
                 case "--kesif" -> mod = Mod.KESIF;
                 case "--hata-analizi" -> mod = Mod.HATA_ANALIZI;
+                case "--test-uret" -> mod = Mod.TEST_URET;
+                case "--sinif-yolu" -> sinifYolu = Path.of(deger(i, a));
+                case "--ekrana-yaz" -> ekranaYaz = true;
                 case "--api-url" -> apiAdresi = deger(i, a);
                 case "--mailpit-url" -> mailpitAdresi = deger(i, a);
                 case "--rapor-klasoru" -> raporKlasorleri.add(Path.of(deger(i, a)));
@@ -90,7 +98,10 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
         if (raporKlasorleri.isEmpty()) {
             raporKlasorleri.add(kok.resolve("backend/target/surefire-reports"));
         }
-        return new AjanAyarlari(mod, apiAdresi, mailpitAdresi, raporKlasorleri, log, kok, karsilastirma, kati, kurallar, llmKapali, yalnizUnit, onceki, cikti, notlar);
+        if (sinifYolu == null) {
+            sinifYolu = kok.resolve("ai-agent/target/uretim-sinif-yolu.txt");
+        }
+        return new AjanAyarlari(mod, apiAdresi, mailpitAdresi, raporKlasorleri, log, kok, karsilastirma, kati, kurallar, llmKapali, yalnizUnit, onceki, cikti, notlar, sinifYolu, ekranaYaz);
     }
 
     private static String deger(Iterator<String> i, String secenek) {

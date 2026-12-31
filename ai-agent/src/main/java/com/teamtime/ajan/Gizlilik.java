@@ -62,6 +62,21 @@ public final class Gizlilik {
         if (metin == null) {
             return "";
         }
+        return ATAMA.matcher(degerVeKaliplar(metin)).replaceAll("$1\"***\"");
+    }
+
+    /**
+     * LLM'e gidecek kaynak kodu: {@link #llmIcin} ile ayni, ancak "ad = deger" maskesi yalnizca tirnakli
+     * degerlere uygulanir. Tirnaksiz sag taraf kodda bir ifadedir (kod = uretici.uret()); maskelenirse model
+     * kodu yanlis okur.
+     */
+    public String kaynakIcin(String metin) {
+        String s = ATAMA.matcher(degerVeKaliplar(metin)).replaceAll(e -> java.util.regex.Matcher.quoteReplacement(
+                e.group(2).startsWith("\"") ? e.group(1) + "\"***\"" : e.group()));
+        return EPOSTA.matcher(s).replaceAll("***@***");
+    }
+
+    private String degerVeKaliplar(String metin) {
         String s = metin;
         for (String d : degerler) {
             s = s.replace(d, "***");
@@ -69,8 +84,7 @@ public final class Gizlilik {
         for (Pattern p : KALIPLAR) {
             s = p.matcher(s).replaceAll("***");
         }
-        s = BEARER.matcher(s).replaceAll("$1***");
-        return ATAMA.matcher(s).replaceAll("$1\"***\"");
+        return BEARER.matcher(s).replaceAll("$1***");
     }
 
     /** LLM'e gidecek metin: gizli degerlere ek olarak e-posta adresleri de gizlenir. */

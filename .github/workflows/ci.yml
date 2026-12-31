@@ -492,8 +492,8 @@ jobs:
       - name: E2E testlerini çalıştır
         run: bash run.sh test
 
-      # AI Agent Test'in ilk yarısı: ortam ayaktayken yapılmak zorunda. Kararı AI Agent Test işi verir.
-      - name: "AI Agent Test 1/2: keşif testleri (K6)"
+      # AI Agent Test'in ilk adımı: ortam ayaktayken yapılmak zorunda. Kararı AI Agent Test işi verir.
+      - name: "AI Agent Test 1/3: keşif testleri (K6)"
         id: kesif
         continue-on-error: true
         working-directory: .
@@ -683,15 +683,23 @@ jobs:
             echo "K3 tabanı bulunamadı; K3 atlanacak"
           fi
 
-      - name: "AI Agent Test 2/2: kapsam ve test denetimi (K1-K6)"
+      - name: "AI Agent Test 2/3: kapsam ve test denetimi (K1-K6)"
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: bash ai-agent/ci.sh karar
 
+      # LLM eksik testleri yazar; testler ağsız ayrı bir konteynerde çalışır. Sonuç karara girmez.
+      - name: "AI Agent Test 3/3: LLM ile test üretimi"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash ai-agent/ci.sh uret
+
       - name: Keşif sonucunu karara kat
         if: ${{ !cancelled() && needs.e2e-test.outputs.kesif != 'success' }}
         run: |
-          echo "Keşif testleri başarısız (K6); ayrıntı: E2E Test işinin 'AI Agent Test 1/2' adımı."
+          echo "Keşif testleri başarısız (K6); ayrıntı: E2E Test işinin 'AI Agent Test 1/3' adımı."
           exit 1
 
       - name: İş özetini yaz
@@ -712,6 +720,15 @@ jobs:
         with:
           name: ai-agent-raporu
           path: ai-agent/target/rapor/
+          if-no-files-found: ignore
+
+      # Ayrı artifact: ai-agent-raporu'nun kök klasörü değişirse K3 tabanı (ozet.json) bulunamaz
+      - name: Üretilen testleri kaydet
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-agent-uretilen-testler
+          path: ai-agent/target/uretilen-testler/
           if-no-files-found: ignore
 
   # Asıl deploy Jenkins'tedir (Actions bu makineye erişemez). Burada yalnızca, main'de tüm işler

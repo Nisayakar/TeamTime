@@ -5,6 +5,8 @@
 #   ./run.sh ajan [secenekler]         yalnizca ajan (mevcut raporlarla)
 #   ./run.sh kesif [secenekler]        calisan E2E ortamina kesif testleri (once: bash e2e/run.sh up)
 #                                      baska adli ortam icin iki komutta da ayni E2E_PROJE verilir
+#   ./run.sh uret                      LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir ve
+#                                      testlerle sonuclarini ekrana yazar (JDK, Maven, Docker; GEMINI_API_KEY)
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
 # teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
@@ -15,7 +17,7 @@ LOG="$AJAN_KLASORU/target/log"
 mkdir -p "$LOG"
 
 MOD=tam
-case "${1:-}" in unit|ajan|tam|kesif) MOD="$1"; shift ;; esac
+case "${1:-}" in unit|ajan|tam|kesif|uret) MOD="$1"; shift ;; esac
 
 # Kok .env'den tek bir degeri okur; dosya "source" edilmez, deger ekrana yazilmaz.
 env_oku() { [ -f "$KOK/.env" ] && grep -E "^$1=" "$KOK/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true; }
@@ -38,6 +40,7 @@ backend_kapsami() {
   local ortak=(-B -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true)
   # clean: silinen bir testin eski .class dosyasi ya da eski jacoco.exec kalmasin
   calistir backend-unit mvn "${ortak[@]}" clean test "-Dtest=com/teamtime/unit/**"
+  cp target/jacoco.exec target/jacoco-unit.exec   # test uretimi "yalnizca unit" artisini bununla olcer
   calistir backend-unit-rapor mvn -B "$rapor"
   mkdir -p target/site/jacoco-unit
   cp target/site/jacoco/jacoco.xml target/site/jacoco-unit/jacoco.xml
@@ -90,6 +93,19 @@ if [ "$MOD" = kesif ]; then
     while IFS='=' read -r ad deger; do export "$ad=$deger"; done <<< "$adresler"
   fi
   set -- --kesif "$@"
+elif [ "$MOD" = uret ]; then
+  # Kapsam verisi yoksa ya da kaynak ondan yeniyse once testler kosulur (frontend gerekmez)
+  EXEC="$KOK/backend/target/jacoco.exec"
+  if [ ! -f "$EXEC" ] || [ -n "$(find "$KOK/backend/src" -name '*.java' -newer "$EXEC" -print -quit)" ]; then
+    backend_kapsami
+  fi
+  cd "$KOK/backend"
+  calistir backend-sinif-yolu mvn -B -q compile dependency:build-classpath \
+    -Dmdep.outputFile=../ai-agent/target/uretim-sinif-yolu.txt
+  IMAJ="${URETIM_IMAJI:-maven:3.9-eclipse-temurin-21}"
+  docker image inspect "$IMAJ" > /dev/null 2>&1 || calistir uretim-imaji docker pull -q "$IMAJ"
+  set -- --test-uret --ekrana-yaz "$@"
+  echo "=== AI Agent Test 3/3: LLM ile test üretimi ==="
 elif [ "$MOD" != ajan ]; then
   backend_kapsami
   frontend_kapsami

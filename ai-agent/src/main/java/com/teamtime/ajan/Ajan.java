@@ -20,6 +20,8 @@ import com.teamtime.ajan.kaynak.KaynakMetot;
 import com.teamtime.ajan.llm.*;
 import com.teamtime.ajan.rapor.RaporVerisi;
 import com.teamtime.ajan.rapor.RaporYazici;
+import com.teamtime.ajan.rapor.UretimRaporu;
+import com.teamtime.ajan.uretim.*;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -61,6 +63,7 @@ public final class Ajan {
                 case GEREKSINIM_URET -> ajan.gereksinimUret();
                 case KESIF -> ajan.kesif();
                 case HATA_ANALIZI -> ajan.hataAnalizi();
+                case TEST_URET -> ajan.testUret();
             });
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage() + "\n" + AjanAyarlari.KULLANIM);
@@ -327,6 +330,73 @@ public final class Ajan {
         sonuc.notlar().forEach(n -> System.out.println("Not: " + n));
         System.out.println("Rapor: " + dosya);
         return 0;
+    }
+
+    /** LLM ile test uretimi. Sonuc yalnizca raporlanir: cikis kodu her zaman 0. */
+    int testUret() throws IOException {
+        Gizlilik gizlilik = Gizlilik.topla(ortam, ayar.kok());
+        LlmZinciri llm = new LlmZinciri(saglayicilar(java.time.Duration.ofSeconds(90)));
+        TestKutusu kutu = new UretilenTestCalistirici(ayar.kok(), ayar.sinifYolu(),
+                dolu("URETIM_IMAJI", UretilenTestCalistirici.VARSAYILAN_IMAJ),
+                dolu("URETIM_KIMLIK", "yerel-" + ProcessHandle.current().pid()));
+        UretimSonucu s;
+        if (ayar.llmKapali()) {
+            new TestDosyasiYazici(ayar.kok()).temizle();
+            s = new UretimSonucu("LLM yok (GEMINI_API_KEY ve OLLAMA_URL verilmemis ya da --llm-yok)", List.of(),
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), 0);
+        } else {
+            try {
+                s = new TestUretici(ayar.kok(), llm, kutu, KapsamOlcer.jacocoCli(ayar.kok()), gizlilik,
+                        sayi("URETIM_HEDEF", 5), java.time.Duration.ofSeconds(sayi("URETIM_SURESI", 180)))
+                        .uret(kaynakMetotlari());
+            } catch (IOException e) {
+                // Rapor yine yazilsin: adimin neden sonuc vermedigi gorunsun
+                s = new UretimSonucu("adim tamamlanamadi: " + gizlilik.maskele(e.getMessage()), List.of(),
+                        List.of(), List.of(), List.of(), List.of(), llm.kullanilan(), llm.notlar(), 0);
+            }
+        }
+        UretimRaporu.yaz(ayar.cikti(), s, tasima.ozet());
+        uretimKonsolu(s);
+        return 0;
+    }
+
+    private void uretimKonsolu(UretimSonucu s) throws IOException {
+        Path klasor = new TestDosyasiYazici(ayar.kok()).klasor();
+        if (ayar.ekranaYaz()) {
+            for (UretimSonucu.Dosya d : s.dosyalar()) {
+                Path p = klasor.resolve(d.yol());
+                if (!d.durum().equals("reddedildi") && Files.isRegularFile(p)) {
+                    System.out.println("\n----- " + d.yol() + " -----");
+                    System.out.println(Files.readString(p, StandardCharsets.UTF_8));
+                }
+            }
+        }
+        if (s.atlanmaNedeni() != null) {
+            System.out.println("Test uretimi ATLANDI: " + s.atlanmaNedeni());
+        }
+        s.hedefler().forEach(h -> System.out.println("Hedef: " + h.kimlik() + " (" + h.kapsam().durum().ad() + ")"));
+        System.out.println("Model: " + (s.modeller().isEmpty() ? "yok" : String.join(", ", s.modeller()))
+                + "; " + tasima.ozet());
+        s.notlar().forEach(n -> System.out.println("Not: " + n));
+        s.dosyalar().forEach(d -> System.out.println("Dosya " + d.yol() + ": " + d.durum()
+                + (d.aciklama().isEmpty() ? "" : " - " + d.aciklama())));
+        s.testler().forEach(t -> System.out.println("  [" + t.sonuc().ad() + "] "
+                + t.sinif().substring(t.sinif().lastIndexOf('.') + 1) + "#" + t.metot()
+                + (t.mesaj().isEmpty() ? "" : " - " + t.mesaj())));
+        if (s.atlanmaNedeni() == null) {
+            System.out.println("Sonuc: " + s.testOzeti());
+        }
+        s.hedefKapsami().forEach(a -> System.out.println("Kapsam " + a.ad() + ": dal " + a.dalOnce() + " -> "
+                + a.dalSonra() + ", komut " + a.komutOnce() + " -> " + a.komutSonra()));
+        s.toplamKapsam().forEach(a -> System.out.println("Toplam (service+security, " + a.ad() + "): dal "
+                + a.dalOnce() + " -> " + a.dalSonra() + ", komut " + a.komutOnce() + " -> " + a.komutSonra()));
+        System.out.println("Sure: " + s.sureSaniye() + " sn. Rapor: " + ayar.cikti()
+                + ". Uretilen testler: " + klasor);
+    }
+
+    private int sayi(String ad, int varsayilan) {
+        String deger = dolu(ad, "");
+        return deger.matches("\\d{1,5}") ? Integer.parseInt(deger) : varsayilan;
     }
 
     private boolean kapsamDisi(KaynakMetot m) {
