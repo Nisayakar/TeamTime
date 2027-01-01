@@ -65,12 +65,22 @@ public final class EkBolumler {
                         String.format(java.util.Locale.ROOT, "%.1f", Math.abs(s.kayitliMs() - s.kayitsizMs())),
                         String.valueOf(s.esikMs()),
                         Math.abs(s.kayitliMs() - s.kayitsizMs()) <= s.esikMs() ? "GECTI" : "KALDI")).toList()));
+        b.add(new Bolum("Kesif: performans butcesi (kontrol 8)",
+                "Kimligi dogrulanmis okuma uclarina es zamanli yuk; p95 esigi ya da 5xx orani asilirsa ihlal. "
+                        + "p95 esigin az ustunde kalirsa olcum bir kez tekrarlanir ve iyi olani alinir "
+                        + "(\"Ilk p95\" sutunu dolu olanlar).",
+                List.of("Uc nokta", "Istek", "Medyan (ms)", "p95 (ms)", "Hata (5xx)", "p95 esigi (ms)",
+                        "Ilk p95 (ms)", "Sonuc"),
+                k.performans().stream().map(p -> List.of(p.uc(), String.valueOf(p.istek()),
+                        String.valueOf(p.medyanMs()), String.valueOf(p.p95Ms()), String.valueOf(p.hata()),
+                        String.valueOf(p.esikMs()), p.ilkP95Ms() == null ? "-" : String.valueOf(p.ilkP95Ms()),
+                        p.gecti() ? "GECTI" : "KALDI")).toList()));
         b.add(new Bolum("Kesif: kabul edilen riskler",
                 "ai-agent/kabul-edilen-riskler.txt ile bilincli kabul edildi; K6'ya girmez.",
                 List.of("Kontrol", "Uc nokta", "Gerekce", "Gercek yanit"),
                 k.kabulEdilen().stream().map(x -> List.of(String.valueOf(x.kontrol()), x.uc(), x.gerekce(),
                         x.gercek())).toList()));
-        b.add(bulgular("Kesif: kalan kontroller", "1-5 ve 7 K6 kuralina girer; 6 uyari disinda raporlanir.",
+        b.add(bulgular("Kesif: kalan kontroller", "1-5, 7 ve 8 K6 kuralina girer; 6 uyari disinda raporlanir.",
                 k.kontroller().stream().flatMap(c -> c.kalan().stream().map(x ->
                         List.of(String.valueOf(c.no()), x.istek(), x.beklenen(), x.gercek()))).toList()));
         b.add(bulgular("Kesif: uyarilar", "Baska kullanicilarin kisisel verisi; kural ihlali sayilmaz.",

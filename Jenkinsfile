@@ -187,6 +187,8 @@ pipeline {
                 always {
                     junit testResults: 'e2e/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
                     archiveArtifacts artifacts: 'e2e/target/screenshots/**', allowEmptyArchive: true
+                    // Sayfa yükleme süreleri (PerformansTests): JSON ve CSV
+                    archiveArtifacts artifacts: 'e2e/target/performans/**', allowEmptyArchive: true
                 }
             }
         }

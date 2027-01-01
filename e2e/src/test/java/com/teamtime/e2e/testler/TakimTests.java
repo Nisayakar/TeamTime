@@ -221,6 +221,61 @@ class TakimTests extends TemelE2eTesti {
     }
 
     @Test
+    @DisplayName("Üye takım ayrıntısından takımdan ayrılır ve takım listesinde görünmez")
+    void uyeTakimdanAyrilir() {
+        // Hazırla
+        HazirKullanici sahip = hesapHazirlayici.hazirKullaniciOlustur();
+        HazirKullanici uye = hesapHazirlayici.hazirKullaniciOlustur();
+        String takimAdi = Benzersiz.ad("E2E Ayrilma Takimi");
+        String kalanTakim = Benzersiz.ad("E2E Kalan Takim");
+        long takimId = api.takimOlustur(sahip, takimAdi, "Ayrilma denemesi");
+        api.uyeEkle(sahip, takimId, uye, "MEMBER");
+        // Listenin yüklendiği, üyenin kalan takımının görünmesinden anlaşılır
+        api.takimOlustur(uye, kalanTakim, "Uyenin kendi takimi");
+        oturumAc(uye);
+        TakimDetaySayfasi detay = new TakimDetaySayfasi(surucu).ac(takimId).gorunmesiniBekle();
+
+        // Çalıştır
+        detay.takimdanAyrilaBas().ayrilmayiOnayla();
+        detay.bildirimBekle("Takımdan ayrıldınız.");
+        detay.yolunBeklenmesi("/teams");
+        TakimlarSayfasi takimlar = new TakimlarSayfasi(surucu);
+        takimlar.takimGorunmesiniBekle(kalanTakim);
+        takimlar.yuklenmeninBitmesiniBekle();
+
+        // Kontrol et
+        assertFalse(takimlar.takimGorunuyorMu(takimAdi), "Ayrılınan takım listede kalmamalı");
+    }
+
+    @Test
+    @DisplayName("Takım sahibi ayrılmak isteyince sahipliği devretmesi gerektiği uyarısını görür ve takımda kalır")
+    void takimSahibiSahipligiDevretmedenAyrilamaz() {
+        // Hazırla
+        HazirKullanici sahip = hesapHazirlayici.hazirKullaniciOlustur();
+        String takimAdi = Benzersiz.ad("E2E Sahip Takimi");
+        long takimId = api.takimOlustur(sahip, takimAdi, "Sahip ayrilma denemesi");
+        oturumAc(sahip);
+        TakimDetaySayfasi detay = new TakimDetaySayfasi(surucu).ac(takimId).gorunmesiniBekle();
+        assertEquals("Sahip", detay.rolum()); // rol yüklenmeden basılırsa uyarı yerine onay sorusu çıkar
+
+        // Çalıştır
+        String uyari = detay.takimdanAyrilaBas().onayMesaji();
+        detay.ayrilmayiOnayla(); // uyarıya rağmen onaylansa da sunucu reddeder
+        String hata = detay.onayHatasi();
+        String yol = detay.yol();
+        detay.onayPenceresiniKapat();
+        TakimlarSayfasi takimlar = new TakimlarSayfasi(surucu).ac();
+        takimlar.takimGorunmesiniBekle(takimAdi);
+
+        // Kontrol et
+        assertAll(
+                () -> assertTrue(uyari.contains("sahipliğini başka bir üyeye devretmeniz gerekir"), uyari),
+                () -> assertTrue(hata.contains("devretmelisiniz"), hata),
+                () -> assertEquals("/teams/" + takimId, yol, "Sahip takım sayfasında kalmalı"),
+                () -> assertEquals("Takım Sahibi", takimlar.rolRozeti(takimAdi)));
+    }
+
+    @Test
     @DisplayName("Üyesi olmayan kullanıcı adres çubuğundan takım sayfasına gidince erişemez")
     void uyesiOlmayanKullaniciTakimSayfasinaErisemez() {
         // Hazırla

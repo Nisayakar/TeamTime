@@ -16,13 +16,13 @@ final class Kontroller {
 
     /** Sayaclari tutar; ayni uc noktanin ayni durum kodlu ihlalleri tek satirda birlesir. */
     static final class Defter {
-        private final int[] gecen = new int[8];
+        private final int[] gecen = new int[9];
         private final List<Map<String, KesifSonucu.Bulgu>> kalan = new ArrayList<>();
         private final List<Map<String, Integer>> tekrar = new ArrayList<>();
         final Map<String, KesifSonucu.Bulgu> uyarilar = new LinkedHashMap<>();
 
         Defter() {
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 9; i++) {
                 kalan.add(new LinkedHashMap<>());
                 tekrar.add(new HashMap<>());
             }
@@ -42,9 +42,10 @@ final class Kontroller {
                     "Bozuk ya da eksik girdi 5xx dondurmemeli", "Baskasinin kaynagina erisilememeli (IDOR)",
                     "Acik uc noktalar kayitli/kayitsiz hesabi ayirt ettirmemeli",
                     "Yanitlarda hassas alan olmamali",
-                    "Yanit suresi kayitli/kayitsiz hesabi ayirt ettirmemeli"};
+                    "Yanit suresi kayitli/kayitsiz hesabi ayirt ettirmemeli",
+                    "Performans butcesi (p95 yanit suresi ve 5xx orani)"};
             List<KesifSonucu.Kontrol> s = new ArrayList<>();
-            for (int no = 1; no <= 7; no++) {
+            for (int no = 1; no <= 8; no++) {
                 int n = no;
                 s.add(new KesifSonucu.Kontrol(no, adlar[no], gecen[no], kalan.get(no).entrySet().stream().map(e -> {
                     KesifSonucu.Bulgu b = e.getValue();

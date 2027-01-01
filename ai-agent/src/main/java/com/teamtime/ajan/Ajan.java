@@ -10,6 +10,7 @@ import com.teamtime.ajan.git.GitFarki;
 import com.teamtime.ajan.hata.HataAnalizi;
 import com.teamtime.ajan.kesif.KesifCalistirici;
 import com.teamtime.ajan.kesif.KesifSonucu;
+import com.teamtime.ajan.kesif.PerformansButcesi;
 import com.teamtime.ajan.rapor.EkBolumler;
 import com.teamtime.ajan.kapsam.*;
 import com.teamtime.ajan.karar.KapiGirdisi;
@@ -292,7 +293,8 @@ public final class Ajan {
         Files.deleteIfExists(ayar.cikti().resolve("kesif.json"));
         // Senaryolar yalnizca uyaridir; yanit vermeyen model asamayi (ci.sh LLM_SURESI) asacak kadar bekletmesin
         LlmZinciri llm = new LlmZinciri(saglayicilar(java.time.Duration.ofSeconds(75)));
-        KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()), llm)
+        KesifSonucu sonuc = new KesifCalistirici(hedef, tasima, Gizlilik.topla(ortam, ayar.kok()), llm,
+                PerformansButcesi.Ayarlar.oku(ortam))
                 .calistir(ayar.kok());
         sonuc.notlar().add(tasima.ozet() + "; yanit veren model: "
                 + (llm.kullanilan().isEmpty() ? "yok" : String.join(", ", llm.kullanilan())));
@@ -309,6 +311,9 @@ public final class Ajan {
         });
         sonuc.sureler().forEach(s -> System.out.println("Sure " + s.uc() + ": medyan kayitli " + s.kayitliMs()
                 + " ms, kayitsiz " + s.kayitsizMs() + " ms (esik " + s.esikMs() + " ms, " + s.ornek() + " ornek)"));
+        sonuc.performans().forEach(p -> System.out.println("Performans " + p.uc() + ": " + p.istek()
+                + " istek, medyan " + p.medyanMs() + " ms, p95 " + p.p95Ms() + " ms, 5xx " + p.hata()
+                + (p.ilkP95Ms() == null ? "" : " (tekrarlandi, ilk p95 " + p.ilkP95Ms() + " ms)")));
         System.out.println("Uyarilar: " + sonuc.uyarilar().size());
         System.out.println("Kabul edilen riskler: " + sonuc.kabulEdilen().size());
         sonuc.kabulEdilen().forEach(r -> System.out.println("  - kontrol " + r.kontrol() + " " + r.uc()));

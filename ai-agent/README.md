@@ -257,7 +257,15 @@ Adresler `E2E_API_URL`, `MAILPIT_URL` (ya da `--api-url`, `--mailpit-url`), admi
 1 tokensiz 401, 2 admin uclari 403, 3 bozuk girdide 5xx yok, 4 IDOR, 5 kayitli/kayitsiz hesap ayirt
 edilemez, 6 hassas alan yok (uyari), 7 yanit suresi kayitli hesabi ele vermez (sifre sifirlama kodu isteme,
 yeniden gonderme ve giris; grup basina 21 ayri hesapla olculen medyanlarin farki max(5 ms, %10) esigini asamaz;
-medyanlar raporda gorunur). 1-5 ve 7 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
+medyanlar raporda gorunur), 8 performans butcesi (isinmadan sonra `/api/dashboard`, `/api/projects`,
+`/api/tasks/my`, `/api/notifications`, `/api/teams` uclarina 10 es zamanli istemciyle toplam 300 GET; uc basina
+p95 en fazla 500 ms ve 5xx orani %0). 1-5, 7 ve 8 ihlali K6'dir; LLM senaryolari yalnizca uyaridir.
+
+Kontrol 8'de medyan, p95 (nearest-rank; tek yavas istek sonucu belirlemez) ve 5xx sayisi raporda ayri tablodadir.
+p95 esigi en cok %25 asarsa butun yuk bir kez daha olculur ve o uc icin iki olcumden iyisi alinir; 5xx ve daha
+buyuk asimlar tekrarlanmaz. Token bir kez alinir, `/api/login`'e yuk gonderilmez; 2xx ve 5xx disinda bir yanit
+(or. 401) olcumu gecersiz sayar. Esikler `PERF_API_*` ortam degiskenleriyle degistirilir
+([ana README](../README.md#performans-doğrulaması)).
 Cikti: `rapor/kesif.md`, `kesif.json`; sonraki kapsam raporu da bu sonucu icerir.
 
 Bilincli kabul edilen bulgular `kabul-edilen-riskler.txt` dosyasina `uc nokta | kontrol no | gerekce` olarak

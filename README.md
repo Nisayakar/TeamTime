@@ -99,8 +99,8 @@ Jenkins'te ayrıca testlerden önce `Build` (paketleme ve frontend derlemesi), U
 | Code Commit | `main`'deki commit'i tam geçmişiyle alır | Sonraki aşamalar çalışmaz |
 | Unit Test | Backend (JUnit) ve frontend (vitest) unit testleri, kapsam raporu | Sonraki aşamalar çalışmaz |
 | Integration Test | Ayrı test veritabanında (`teamtime_test`) gerçek PostgreSQL ile | Sonraki aşamalar çalışmaz |
-| E2E Test | Ayrı ortamda Selenium testleri; hata olursa ekran görüntüsü arşivlenir | Sonraki aşamalar çalışmaz |
-| AI Agent Test | Keşif testleri ve K1–K6 kapısı | Deploy yapılmaz |
+| E2E Test | Ayrı ortamda Selenium testleri ve [sayfa yükleme süresi ölçümü](#performans-doğrulaması); hata olursa ekran görüntüsü arşivlenir | Sonraki aşamalar çalışmaz |
+| AI Agent Test | Keşif testleri (performans bütçesi dahil) ve K1–K6 kapısı | Deploy yapılmaz |
 | Deploy | Uygulamayı günceller, sağlık kontrolü ve smoke test | Önceki sürüme rollback, build kırmızı |
 
 - Jenkins'te test ya da ajan aşaması başarısız olursa ajan ayrıca **hata analizi** yazar; bu, sonucu değiştirmez.
@@ -161,6 +161,53 @@ veritabanını göstermelidir (compose'daki veritabanı `localhost:5433`'tedir).
 test veritabanı olmayan bir adrese karşı çalışmayı reddeder ve gerçek SMTP sunucusuna bağlanmaz.
 E2E ortamının ayrıntısı: [e2e/README.md](e2e/README.md).
 
+### Performans doğrulaması
+
+Yeni bir pipeline aşaması yoktur: sayfa süreleri E2E Test'te, API süreleri AI Agent Test'in keşif adımında ölçülür.
+
+**Sayfa yükleme süresi (SRS KG-PRF-01).** `PerformansTests`, giriş yapmış kullanıcıyla `/dashboard`, `/projects`,
+bir proje ayrıntısı, `/teams` ve `/my-tasks` sayfalarını açar. Her sayfa bir kez ısınma için açılır, sonra 5
+ölçümün medyanı alınır. Eşik **veri göründü** süresine uygulanır: gezinmenin başından, sayfanın API'den gelen
+asıl içeriği ekranda görünene ve yükleme göstergesi kaybolana kadar.
+
+| Sayfa | Beklenen içerik |
+|---|---|
+| `/dashboard` | Sayaç kartlarında hazırlanan verinin sayıları, son projeler; yaklaşan görevler yüklenmiş |
+| `/projects` | Proje kartı |
+| Proje ayrıntısı | 5 görev kartı |
+| `/teams` | Takım kartı ve rol rozeti |
+| `/my-tasks` | 5 görev kartı |
+
+Süre tarayıcının içinde `performance.now()` ile damgalanır, Selenium'un bekleme aralığı ölçüme girmez. Rapora
+bilgi amaçlı iki süre daha yazılır: Navigation Timing (`loadEventEnd`) ve ilk içerik
+(`first-contentful-paint`). Uygulama tek sayfalı olduğu için bunlar API verisini kapsamaz ve eşiğe girmez.
+Ölçümler ısınmış tarayıcı önbelleğiyle, yerel ağda yapılır; gerçek kullanıcının ağ gecikmesini içermez.
+Sonuçlar `e2e/target/performans/sayfa-sureleri.json` ve `.csv` dosyalarına yazılır. Jenkins bunları build'le,
+GitHub Actions `performans-olcumleri` artifact'ında (API tablosunun `kesif.md` ve `kesif.json` dosyalarıyla
+birlikte) saklar.
+
+**API yanıt süresi ve hafif yük (keşif kontrolü 8).** Isınmadan sonra `/api/dashboard`, `/api/projects`,
+`/api/tasks/my`, `/api/notifications` ve `/api/teams` uçlarına 10 eş zamanlı istemciyle toplam 300 istek
+gönderilir. Uç başına medyan, p95 ve 5xx sayısı AI ajanı raporunda ayrı tabloda görünür; eşik aşımı K6
+ihlalidir. p95 eşiğin en çok %25 üstünde kalırsa ölçüm bir kez tekrarlanır ve iyi olanı alınır (raporda yazar).
+`/api/login`'e yük gönderilmez.
+
+| Ortam değişkeni | Varsayılan | Anlamı |
+|---|---|---|
+| `PERF_SAYFA_ESIGI_MS` | `3000` | Sayfa başına "veri göründü" medyanı eşiği (ms) |
+| `PERF_SAYFA_OLCUM` | `5` | Sayfa başına ölçüm sayısı (en az 3) |
+| `PERF_API_P95_MS` | `500` | Uç başına p95 eşiği (ms) |
+| `PERF_API_5XX_ORANI` | `0` | İzin verilen 5xx ya da yanıtsız istek oranı (%) |
+| `PERF_API_ISTEK` | `300` | Beş uca toplam ölçülen istek (en az 200) |
+| `PERF_API_ESZAMANLI` | `10` | Eş zamanlı istemci |
+| `PERF_API_ISINMA` | `10` | Uç başına ölçüme girmeyen ısınma isteği |
+| `PERF_API_SINIR_PAYI` | `25` | Tekrar için p95 eşiğinin en fazla aşılma payı (%) |
+
+```bash
+PERF_SAYFA_ESIGI_MS=2000 bash e2e/run.sh
+bash e2e/run.sh up && PERF_API_P95_MS=300 bash ai-agent/run.sh kesif --kati; bash e2e/run.sh down
+```
+
 ## AI Agent Test
 
 Ajan testleri yeniden koşmaz; önceki aşamaların kapsam raporlarını, git farkını ve kaynak kodu okur, çalışan
@@ -175,7 +222,7 @@ E2E ortamına da keşif istekleri atar. Ayrıntı: [ai-agent/README.md](ai-agent
 | K3 | Kalan bir metodun (frontend'de dosyanın) kapsamı düşmüş ya da toplam kapsam 1 puandan fazla gerilemiş |
 | K4 | Test silinmiş ya da devre dışı bırakılmış ve gerekçesi yazılmamış |
 | K5 | Service ya da security metodunun unit testi yok |
-| K6 | Keşif kontrollerinde (1–5, 7) ihlal var |
+| K6 | Keşif kontrollerinde (1–5, 7, 8) ihlal var |
 
 **Keşif kontrolleri** (build #30'daki geçen istek sayısıyla; hiçbirinde ihlal yok):
 
@@ -188,6 +235,7 @@ E2E ortamına da keşif istekleri atar. Ayrıntı: [ai-agent/README.md](ai-agent
 | 5 | Açık uçlar kayıtlı ve kayıtsız hesabı ayırt ettirmez | 5 (+5 kabul edilen) |
 | 6 | Yanıtlarda hassas alan yoktur (e-posta görünmesi yalnızca uyarıdır) | 162 (+1 kabul edilen) |
 | 7 | Yanıt süresi hesabın varlığını ele vermez | 3 |
+| 8 | [Performans bütçesi](#performans-doğrulaması): okuma uçlarında p95 ve 5xx oranı | build #30'dan sonra eklendi (5 uç) |
 
 **LLM'in rolü.** Karar yalnızca yukarıdaki deterministik kurallardadır. LLM (Gemini) risk yorumu, ek keşif
 senaryosu, gereksinim–test eşleştirmesi ve hata analizi yazar; bunlar uyarı ya da bilgidir. Anahtar yoksa ya da

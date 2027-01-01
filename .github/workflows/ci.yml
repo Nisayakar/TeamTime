@@ -508,6 +508,17 @@ jobs:
           path: ai-agent/target/rapor/kesif.*
           if-no-files-found: ignore
 
+      # Jenkins'in arşivlediği ölçüm dosyaları: sayfa süreleri ve kontrol 8 tablosu (kesif.md, kesif.json)
+      - name: Performans ölçümlerini kaydet
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performans-olcumleri
+          path: |
+            e2e/target/performans/
+            ai-agent/target/rapor/kesif.*
+          if-no-files-found: ignore
+
       - name: Test özetini yaz
         if: always()
         run: |

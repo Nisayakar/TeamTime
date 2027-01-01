@@ -91,6 +91,31 @@ public class TakimDetaySayfasi extends TemelSayfa {
         return gorunuyorMu(By.xpath(satir(kullaniciAdi) + "//button[normalize-space()='" + dugme + "']"));
     }
 
+    /** Başlıktaki "Takımdan Ayrıl" düğmesi; onay penceresini açar. */
+    public TakimDetaySayfasi takimdanAyrilaBas() {
+        tikla(By.cssSelector("button.team-leave-button"));
+        return this;
+    }
+
+    /** Açık onay penceresinin açıklaması. */
+    public String onayMesaji() {
+        return gorunen(By.xpath("//div[@role='dialog']//div[contains(@class,'confirm-modal-copy')]/p")).getText().trim();
+    }
+
+    public void ayrilmayiOnayla() {
+        onayPenceresiniOnayla();
+    }
+
+    /** Onay penceresindeki hata satırı (işlem reddedilince görünür). */
+    public String onayHatasi() {
+        return gorunen(By.xpath("//div[@role='dialog']//div[@role='alert']")).getText().trim();
+    }
+
+    public void onayPenceresiniKapat() {
+        tikla(By.xpath("//div[@role='dialog']//div[contains(@class,'confirm-modal-actions')]/button[1]"));
+        bekle.until(d -> d.findElements(By.xpath("//div[@role='dialog']")).isEmpty());
+    }
+
     public TakimDetaySayfasi uyeyiCikar(String kullaniciAdi) {
         tikla(By.xpath(satir(kullaniciAdi) + "//button[normalize-space()='Çıkar']"));
         onayPenceresiniOnayla();

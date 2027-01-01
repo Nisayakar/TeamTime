@@ -84,6 +84,24 @@ public final class Istemci {
                 kimlik == null ? "yok" : kimlik.etiket(), govde);
     }
 
+    /**
+     * Yuk olcumu icin tek GET: yalnizca durum kodu (0: yanit alinamadi). Yanit gozlemcisine verilmez;
+     * gozlemci es zamanli cagriya uygun degildir ve yuzlerce ayni yaniti taramanin anlami yoktur.
+     * Birden fazla is parcacigindan cagrilabilir.
+     */
+    int durumKodu(String yol, Kullanici kimlik) {
+        HttpRequest istek = HttpRequest.newBuilder(uri(yol)).timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + kimlik.jeton()).GET().build();
+        try {
+            return tasima.gonder(istek).durum();
+        } catch (IOException e) {
+            return 0;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
+    }
+
     private Yanit gonderToken(String http, String yol, String jeton, String etiket, Govde govde) {
         URI uri = uri(yol);
         HttpRequest.Builder istek = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20));

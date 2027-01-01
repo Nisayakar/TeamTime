@@ -22,17 +22,29 @@ public final class KesifCalistirici {
     private final Gizlilik gizlilik;
     private final LlmZinciri llm;
     private final Duration postaBekleme;
+    private final PerformansButcesi.Ayarlar performansAyarlari;
 
     public KesifCalistirici(Hedef hedef, HttpTasima tasima, Gizlilik gizlilik, LlmZinciri llm) {
         this(hedef, tasima, gizlilik, llm, Duration.ofSeconds(20));
     }
 
+    public KesifCalistirici(Hedef hedef, HttpTasima tasima, Gizlilik gizlilik, LlmZinciri llm,
+                            PerformansButcesi.Ayarlar performansAyarlari) {
+        this(hedef, tasima, gizlilik, llm, Duration.ofSeconds(20), performansAyarlari);
+    }
+
     KesifCalistirici(Hedef hedef, HttpTasima tasima, Gizlilik gizlilik, LlmZinciri llm, Duration postaBekleme) {
+        this(hedef, tasima, gizlilik, llm, postaBekleme, PerformansButcesi.Ayarlar.oku(Map.of()));
+    }
+
+    KesifCalistirici(Hedef hedef, HttpTasima tasima, Gizlilik gizlilik, LlmZinciri llm, Duration postaBekleme,
+                     PerformansButcesi.Ayarlar performansAyarlari) {
         this.hedef = hedef;
         this.tasima = tasima;
         this.gizlilik = gizlilik;
         this.llm = llm;
         this.postaBekleme = postaBekleme;
+        this.performansAyarlari = performansAyarlari;
     }
 
     public KesifSonucu calistir(Path kok) throws IOException {
@@ -49,6 +61,7 @@ public final class KesifCalistirici {
         Kontroller kontroller = new Kontroller(api, katalog, defter, kurucu, notlar);
         List<KesifSonucu.Senaryo> senaryolar = new ArrayList<>();
         List<KesifSonucu.Sure> sureler;
+        List<KesifSonucu.Performans> performans;
         try {
             // Admin girisi ayni zamanda hedefin E2E ortami oldugunun denetimidir; hicbir veri olusmadan yapilir
             Kullanici admin = kurucu.giris("admin", hedef.adminEposta(), hedef.adminSifresi(), "e2e_admin");
@@ -82,6 +95,13 @@ public final class KesifCalistirici {
 
             Kullanici g = hesap(kurucu, "G", hesaplar);
             kontroller.bozukGirdi(kurucu.kaynaklar(g, c, d), admin);
+
+            // En son: yuk diger olcumleri (kontrol 7) etkilemesin; onceki kontrollerin degistirmedigi yeni veri
+            Kullanici h = hesap(kurucu, "H", hesaplar);
+            OrtamKurucu.Kaynaklar kaynakH = kurucu.kaynaklar(h, c, d);
+            api.gonder("PUT", "/api/tasks/" + kaynakH.takimGorevi() + "/assignee", h,
+                    Istemci.Govde.json(Map.of("userId", h.id())));
+            performans = new PerformansButcesi(api, defter, performansAyarlari, notlar).olc(h);
         } catch (OrtamKurucu.KurulumHatasi h) {
             throw new IOException("Kesif hazirligi basarisiz: " + gizlilik.maskele(h.getMessage()));
         }
@@ -96,7 +116,7 @@ public final class KesifCalistirici {
                 katalog.uclar().stream()
                         .filter(u -> katalog.erisim().erisim(u.yol()) == ErisimKurallari.Erisim.HERKES)
                         .map(u -> u.ad()).toList(),
-                ayrim.kabulEdilen(), ayrim.kullanilmayan(), sureler);
+                ayrim.kabulEdilen(), ayrim.kullanilmayan(), sureler, performans);
     }
 
     private static Kullanici hesap(OrtamKurucu kurucu, String etiket, Map<String, String> hesaplar) {
