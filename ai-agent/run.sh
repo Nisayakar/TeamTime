@@ -8,6 +8,9 @@
 #   ./run.sh uret                      LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir ve
 #                                      testlerle sonuclarini ekrana yazar (JDK, Maven, Docker; GEMINI_API_KEY)
 #                                      yalnizca yerel model: LLM_SAGLAYICI=ollama OLLAMA_MODEL=... ./run.sh uret
+#   ./run.sh onayla                    son uretimin aday testlerini tek tek gosterir; "evet" denenler
+#                                      backend/src/test/java'ya yeni dosya olarak kopyalanir ve calistirilir.
+#                                      Commit yapmaz.
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
 # teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
@@ -18,7 +21,7 @@ LOG="$AJAN_KLASORU/target/log"
 mkdir -p "$LOG"
 
 MOD=tam
-case "${1:-}" in unit|ajan|tam|kesif|uret) MOD="$1"; shift ;; esac
+case "${1:-}" in unit|ajan|tam|kesif|uret|onayla) MOD="$1"; shift ;; esac
 
 # Kok .env'den tek bir degeri okur; dosya "source" edilmez, deger ekrana yazilmaz.
 env_oku() { [ -f "$KOK/.env" ] && grep -E "^$1=" "$KOK/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r' || true; }
@@ -34,6 +37,21 @@ calistir() { # ad, komut...
 }
 
 NOTLAR=()
+
+onayla() { # LLM anahtari bu modda hicbir surece verilmez
+  (cd "$AJAN_KLASORU" && calistir ajan-derleme mvn -B -q -DskipTests package)
+  cd "$KOK"
+  java -Dfile.encoding=UTF-8 -jar ai-agent/target/ai-agent.jar --onayla "$@"
+  local liste=ai-agent/target/onaylanan.txt kod=0
+  [ -s "$liste" ] || { echo "Kopyalanan test yok."; return 0; }
+  echo "> yalnizca onaylanan test calistiriliyor: $(cat "$liste")"
+  # Ayri kapsam dosyasi: test uretiminin tabani olan jacoco.exec degismesin
+  mvn -B -f backend/pom.xml test "-Dtest=$(cat "$liste")" -Djacoco.destFile=target/jacoco-onay.exec \
+    > "$LOG/onay-testi.log" 2>&1 || kod=$?
+  grep -E 'Tests run:|Tests in error|FAIL|ERROR|BUILD' "$LOG/onay-testi.log" | tail -n 30
+  echo "Tam log: $LOG/onay-testi.log. Commit yapilmadi; dosyalari inceleyip kendiniz commitleyin."
+  return "$kod"
+}
 
 backend_kapsami() {
   cd "$KOK/backend"
@@ -82,7 +100,10 @@ frontend_kapsami() {
   fi
 }
 
-if [ "$MOD" = kesif ]; then
+if [ "$MOD" = onayla ]; then
+  onayla "$@"
+  exit
+elif [ "$MOD" = kesif ]; then
   # Sifre yalnizca ajan surecinin ortamina verilir; verilmemisse e2e/run.sh'nin urettigi dosyadan okunur
   if [ -z "${E2E_ADMIN_PASSWORD:-}" ] && [ -f "$KOK/e2e/.env" ]; then
     E2E_ADMIN_PASSWORD="$(grep '^E2E_ADMIN_PASSWORD=' "$KOK/e2e/.env" | cut -d= -f2- | tr -d '\r')"

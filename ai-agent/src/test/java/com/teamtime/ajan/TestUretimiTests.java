@@ -1,9 +1,12 @@
 package com.teamtime.ajan;
 
+import com.teamtime.ajan.kapsam.Durum;
 import com.teamtime.ajan.kapsam.JacocoRaporu;
+import com.teamtime.ajan.kapsam.MetotKapsami;
 import com.teamtime.ajan.kapsam.Sayac;
 import com.teamtime.ajan.kaynak.JavaKaynakCozumleyici;
 import com.teamtime.ajan.kaynak.KaynakMetot;
+import com.teamtime.ajan.llm.GeminiSaglayici;
 import com.teamtime.ajan.llm.LlmSaglayici;
 import com.teamtime.ajan.llm.LlmZinciri;
 import com.teamtime.ajan.uretim.*;
@@ -11,7 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,7 +51,9 @@ class TestUretimiTests {
     private final Deque<String> yanitlar = new ArrayDeque<>();
     private final List<String[]> gonderilen = new ArrayList<>();
     private final Deque<TestKutusu.Kosu> kosular = new ArrayDeque<>();
-    private final List<Set<String>> kutuyaGiden = new ArrayList<>();
+    /** Konteynere her cagrida giden dosyalar: yol -> icerik. */
+    private final List<Map<String, String>> kutuyaGiden = new ArrayList<>();
+    private boolean artisVar = true;
     private List<KaynakMetot> metotlar;
 
     @BeforeEach
@@ -91,30 +100,59 @@ class TestUretimiTests {
     }
 
     private UretimSonucu uret(LlmZinciri llm) throws IOException {
-        TestKutusu kutu = (klasor, haric, sure) -> {
+        TestKutusu kutu = (klasor, sure) -> {
             try (var akis = Files.walk(klasor)) {
-                kutuyaGiden.add(akis.filter(Files::isRegularFile)
-                        .map(p -> klasor.relativize(p).toString().replace('\\', '/'))
-                        .collect(java.util.stream.Collectors.toSet()));
+                Map<String, String> icerikler = new TreeMap<>();
+                for (Path p : akis.filter(Files::isRegularFile).toList()) {
+                    icerikler.put(klasor.relativize(p).toString().replace('\\', '/'), Files.readString(p));
+                }
+                kutuyaGiden.add(icerikler);
             }
             return kosular.remove();
         };
-        KapsamOlcer olcer = execler -> new JacocoRaporu(Map.of("com/teamtime/service/OrnekService",
-                List.of(new JacocoRaporu.Metot("etiket", "(I)Ljava/lang/String;", 5, new Sayac(2, 4),
-                        new Sayac(1, 1), new Sayac(1, 2)))), Map.of(), Map.of());
-        return new TestUretici(kok, llm, kutu, olcer, new Gizlilik(List.of()), 5, Duration.ofMinutes(3))
-                .uret(metotlar);
+        // Taban: bir dal eksik. Uretilen testin exec dosyasi eklenince o dal da kapanir (artisVar ise).
+        KapsamOlcer olcer = execler -> {
+            boolean ek = execler.stream().anyMatch(p -> p.toString().endsWith("uretilen.exec"));
+            return new JacocoRaporu(Map.of("com/teamtime/service/OrnekService",
+                    List.of(new JacocoRaporu.Metot("etiket", "(I)Ljava/lang/String;", 5, new Sayac(2, 4),
+                            ek && artisVar ? new Sayac(0, 2) : new Sayac(1, 1), new Sayac(1, 2)))), Map.of(), Map.of());
+        };
+        return new TestUretici(kok, llm, kutu, olcer, new Gizlilik(List.of()), 3,
+                new SureButcesi(Duration.ofMinutes(5))).uret(metotlar);
     }
 
     private static TestKutusu.Kosu derlenmedi() {
         return new TestKutusu.Kosu(false, "/kaynak/testler/" + YOL + ":4: error: cannot find symbol\n", List.of(),
-                null, null);
+                Map.of(), null);
+    }
+
+    private static final String SINIF = "com.teamtime.uretilen.OrnekServiceUretilenTests";
+
+    /** "metot:SONUC" ciftlerinden bir konteyner sonucu. */
+    private static TestKutusu.Kosu kosu(String... sonuclar) {
+        return new TestKutusu.Kosu(true, "", Arrays.stream(sonuclar).map(x -> x.split(":"))
+                .map(x -> new TestKutusu.TestSonucu(SINIF, x[0], TestKutusu.Sonuc.valueOf(x[1]), ""))
+                .toList(), Map.of(SINIF, Path.of("uretilen.exec")), null);
     }
 
     private static TestKutusu.Kosu gecti() {
-        return new TestKutusu.Kosu(true, "", List.of(new TestKutusu.TestSonucu(
-                "com.teamtime.uretilen.OrnekServiceUretilenTests", "eksiyiDoner", TestKutusu.Sonuc.GECTI, "")),
-                null, null);
+        return kosu("eksiyiDoner:GECTI");
+    }
+
+    private static final String UC_TEST = testKaynagi("""
+            @Test
+            void saglam() { }
+
+            @Test
+            @DisplayName("bazen")
+            void oynak() { }
+
+            @Test
+            void yanlis() { }
+            """);
+
+    private Path adayDosyasi() {
+        return kok.resolve(AdayListesi.KLASOR).resolve(YOL);
     }
 
     @Test
@@ -197,6 +235,7 @@ class TestUretimiTests {
         yanitlar.add(yanit(YOL, testKaynagi("void a() {}")));
         kosular.add(derlenmedi());
         kosular.add(gecti());
+        kosular.add(gecti());
 
         UretimSonucu s = uret(sahteLlm());
 
@@ -249,10 +288,178 @@ class TestUretimiTests {
     void koddakiKacissizSatirSonuKabulEdilir() throws IOException {
         yanitlar.add(yanit(YOL, testKaynagi("void a() {}")).replace("\\n", "\n"));
         kosular.add(gecti());
+        kosular.add(gecti());
 
         UretimSonucu s = uret(sahteLlm());
 
         assertEquals("derlendi", s.dosyalar().get(0).durum());
+    }
+
+    @Test
+    void ikinciKosudaSonucuDegisenTestKararsizSayilipElenir() throws IOException {
+        yanitlar.add(yanit(YOL, UC_TEST));
+        kosular.add(kosu("saglam:GECTI", "oynak:GECTI", "yanlis:KALDI"));
+        kosular.add(kosu("saglam:GECTI", "oynak:KALDI"));
+        kosular.add(kosu("saglam:GECTI"));
+
+        UretimSonucu s = uret(sahteLlm());
+
+        assertEquals(3, kutuyaGiden.size(), "ilk kosu, ikinci kosu, ayiklanmis dosyanin olcum kosusu");
+        String ikinci = kutuyaGiden.get(1).get(YOL);
+        assertTrue(ikinci.contains("oynak") && !ikinci.contains("yanlis"), "kalan test ikinci kez kosulmaz");
+        assertFalse(kutuyaGiden.get(2).get(YOL).contains("oynak"));
+        assertEquals(1, s.say(TestKutusu.Sonuc.GECTI));
+        assertEquals(1, s.say(TestKutusu.Sonuc.KARARSIZ));
+        assertEquals(1, s.say(TestKutusu.Sonuc.KALDI));
+        assertEquals(List.of("OrnekServiceUretilenTests#saglam"), s.adaylar().get(0).testler());
+        String aday = Files.readString(adayDosyasi());
+        assertTrue(aday.contains("saglam") && !aday.contains("oynak") && !aday.contains("bazen"));
+        assertTrue(Files.readString(kok.resolve(TestDosyasiYazici.KLASOR).resolve(YOL)).contains("oynak"),
+                "modelin yazdigi ozgun dosya degismez");
+    }
+
+    @Test
+    void ikinciKosuSonucVermezseHicbirTestOnayaGitmez() throws IOException {
+        yanitlar.add(yanit(YOL, UC_TEST));
+        kosular.add(kosu("saglam:GECTI"));
+        kosular.add(new TestKutusu.Kosu(true, "", List.of(), Map.of(), "sure siniri asildi"));
+
+        UretimSonucu s = uret(sahteLlm());
+
+        assertEquals(0, s.say(TestKutusu.Sonuc.GECTI));
+        assertEquals(1, s.say(TestKutusu.Sonuc.KARARSIZ));
+        assertTrue(s.adaylar().isEmpty() && s.hedefKapsami().isEmpty());
+        assertFalse(Files.exists(adayDosyasi()));
+    }
+
+    @Test
+    void kapsamiArtirmayanDosyaOnayaSunulmaz() throws IOException {
+        artisVar = false;
+        yanitlar.add(yanit(YOL, testKaynagi("void a() {}")));
+        kosular.add(gecti());
+        kosular.add(gecti());
+
+        UretimSonucu s = uret(sahteLlm());
+
+        assertEquals(1, s.say(TestKutusu.Sonuc.GECTI));
+        assertTrue(s.adaylar().isEmpty());
+        assertFalse(Files.exists(adayDosyasi()));
+        assertFalse(Files.exists(kok.resolve(AdayListesi.KLASOR).resolve("aday.json")));
+    }
+
+    private void adayUret() throws IOException {
+        yanitlar.add(yanit(YOL, testKaynagi("""
+                @Test
+                void saglam() { }
+
+                @Test
+                @Disabled("AJAN-HATA: @birisi `eksi` yanlis")
+                void supheli() { }
+                """)));
+        TestKutusu.Kosu k = kosu("saglam:GECTI", "supheli:AJAN_HATA");
+        kosular.add(k);
+        kosular.add(k);
+        assertEquals(1, uret(sahteLlm()).adaylar().size());
+    }
+
+    private String onayla(String cevaplar) throws IOException {
+        ByteArrayOutputStream cikti = new ByteArrayOutputStream();
+        new Onay(kok).sor(new BufferedReader(new StringReader(cevaplar)),
+                new PrintStream(cikti, true, StandardCharsets.UTF_8));
+        return cikti.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void onaylananTestUnitPaketineYeniDosyaOlarakKopyalanir() throws IOException {
+        adayUret();
+        Path unit = Files.createDirectories(kok.resolve("backend/src/test/java/com/teamtime/unit"));
+        Files.writeString(unit.resolve("OrnekServiceUretilenTests.java"), "elle yazilmis");
+
+        String cikti = onayla("hayir\n");
+        assertTrue(cikti.contains("Kopyalanmadi") && cikti.contains("void saglam"));
+        assertTrue(onayla("").contains("Kopyalanmadi"), "girdi yoksa kopyalanmaz");
+
+        onayla("evet\n");
+
+        assertEquals("elle yazilmis", Files.readString(unit.resolve("OrnekServiceUretilenTests.java")));
+        String yeni = Files.readString(unit.resolve("OrnekServiceUretilen2Tests.java"));
+        assertTrue(yeni.contains("package com.teamtime.unit;"));
+        assertTrue(yeni.contains("class OrnekServiceUretilen2Tests"));
+        assertEquals("com.teamtime.unit.OrnekServiceUretilen2Tests",
+                Files.readString(kok.resolve("ai-agent/target/onaylanan.txt")));
+        assertTrue(onayla("evet\n").contains("ayni icerik zaten var"));
+        assertFalse(Files.exists(unit.resolve("OrnekServiceUretilen3Tests.java")));
+    }
+
+    @Test
+    void prAciklamasiSonuclariAjanHatayiVeInsanNotunuTasir() throws IOException {
+        adayUret();
+
+        new Onay(kok).prHazirla(new PrintStream(new ByteArrayOutputStream()));
+
+        assertEquals(List.of("backend/src/test/java/com/teamtime/unit/OrnekServiceUretilenTests.java"),
+                Files.readAllLines(kok.resolve("ai-agent/target/pr-dosyalari.txt")));
+        String govde = Files.readString(kok.resolve("ai-agent/target/pr-govdesi.md"));
+        for (String beklenen : List.of("birleştirme kararı insana aittir", "OrnekService#etiket(int)", "sahte",
+                "Kapsam artışı", "1/2 (%50.0) → 2/2 (%100.0)", "Ön kontrol", "## AJAN-HATA", "#supheli`")) {
+            assertTrue(govde.contains(beklenen), beklenen + "\n" + govde);
+        }
+    }
+
+    @Test
+    void istemeYalnizcaIlgiliTestlerVeKullanilanTiplerGirer() throws IOException {
+        Path kaynak = kok.resolve("backend/src/main/java/com/teamtime");
+        Files.writeString(Files.createDirectories(kaynak.resolve("repository")).resolve("KayitRepository.java"),
+                "package com.teamtime.repository;\npublic interface KayitRepository {\n"
+                        + "    String bul(int n);\n    void hicCagrilmayan();\n}\n");
+        Files.writeString(kaynak.resolve("repository/BosRepository.java"),
+                "package com.teamtime.repository;\npublic interface BosRepository {\n    void bosMetot();\n}\n");
+        String servis = """
+                package com.teamtime.service;
+                public class KayitService {
+                    private final KayitRepository depo;
+                    private final BosRepository bos;
+                    public String oku(int n) { return depo.bul(n); }
+                }
+                """;
+        Files.writeString(kaynak.resolve("service/KayitService.java"), servis);
+        Files.writeString(Files.createDirectories(kok.resolve("backend/src/test/java/com/teamtime/unit"))
+                .resolve("KayitServiceTests.java"), """
+                package com.teamtime.unit;
+                class KayitServiceTests {
+                    @Test
+                    void okumaTesti() { servis.oku(1); }
+
+                    @Test
+                    void ilgisizTest() { servis.sil(1); }
+                }
+                """);
+        List<KaynakMetot> kayit = new JavaKaynakCozumleyici()
+                .metotlar("backend/src/main/java/com/teamtime/service/KayitService.java", servis);
+        Hedef hedef = new Hedef(new MetotKapsami(kayit.get(0), Durum.HIC, Sayac.BOS, Sayac.BOS), List.of(), List.of());
+
+        String istem = new UretimIstemi(kok, new Gizlilik(List.of())).istem(List.of(hedef), kayit);
+
+        assertTrue(istem.contains("okumaTesti") && !istem.contains("ilgisizTest"));
+        assertTrue(istem.contains("bul(") && !istem.contains("hicCagrilmayan"));
+        assertFalse(istem.contains("bosMetot"));
+        assertTrue(istem.contains("com.teamtime.repository.BosRepository"), "mock'lanacak sinifin tam adi");
+    }
+
+    @Test
+    void sureButcesiTestKosularinaPayBirakir() {
+        Duration enFazla = Duration.ofSeconds(150);
+        assertEquals(enFazla, new SureButcesi(Duration.ofSeconds(600)).istek(enFazla));
+        assertTrue(new SureButcesi(Duration.ofSeconds(200)).istek(enFazla).toSeconds() <= 80);
+        assertEquals(Duration.ZERO, new SureButcesi(Duration.ofSeconds(140)).istek(enFazla));
+    }
+
+    @Test
+    void sureDolduysaGeminiyeIstekAtilmaz() {
+        GeminiSaglayici gemini = new GeminiSaglayici("sahte-anahtar", "gemini-3.8-flash",
+                istek -> fail("istek atilmamaliydi"), sure -> { }, () -> Duration.ZERO);
+
+        assertThrows(LlmSaglayici.LlmHatasi.class, () -> gemini.sor("merhaba"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.teamtime.ajan.uretim;
 
 import com.teamtime.ajan.Gizlilik;
+import com.teamtime.ajan.kaynak.JavaKaynakCozumleyici;
 import com.teamtime.ajan.kaynak.KaynakMetot;
 
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Modele giden metin: sabit sistem promptu ve gercek kaynak kodundan kurulan istem. */
@@ -59,27 +61,26 @@ public final class UretimIstemi {
             """;
 
     // Ucretsiz katmanin dakikalik simge kotasi dar: butun sinif yerine yalnizca gereken parcalar gider
-    private static final int KAYNAK_SINIRI = 14_000;
-    private static final int TEST_SINIRI = 7_000;
-    private static final int TEST_BASI = 3_500;
-    private static final int TIP_SINIRI = 2_000;
-    private static final int TIPLER_SINIRI = 24_000;
+    private static final Sinirlar TAM = new Sinirlar(14_000, 5_000, 2_000, 2_500, 24_000);
+    /** Kucuk baglam pencereli (yerel) model icin. */
+    private static final Sinirlar DAR = new Sinirlar(10_000, 2_500, 1_200, 1_500, 5_000);
 
-    private record Sinirlar(int kaynak, int test, int testBasi, int testAdlari, int tip, int tipler) {
+    /**
+     * @param test    sinif basina gosterilen ilgili test metotlari
+     * @param testBasi test dosyasinin kurulum kismi (alanlar, @BeforeEach)
+     */
+    private record Sinirlar(int kaynak, int test, int testBasi, int tip, int tipler) {
     }
 
-    private static final Sinirlar TAM = new Sinirlar(KAYNAK_SINIRI, TEST_SINIRI, TEST_BASI, Integer.MAX_VALUE,
-            TIP_SINIRI, TIPLER_SINIRI);
-    /** Kucuk baglam pencereli (yerel) model icin. */
-    private static final Sinirlar DAR = new Sinirlar(10_000, 3_000, 1_800, 1_200, 1_500, 5_000);
     /** Private hedefe ulasan public metodu bulmak icin cagiran zinciri bu kadar izlenir. */
     private static final int CAGIRAN_DERINLIGI = 2;
+    private static final int YOL_SAYISI = 2;
     private static final Pattern TIP_ADI = Pattern.compile("\\b([A-Z][A-Za-z0-9]+)\\b");
-    private static final Pattern TEST_ADI = Pattern.compile(
-            "@DisplayName\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)|\\bvoid\\s+([\\p{L}\\p{N}_]+)\\s*\\(");
+    private static final Pattern CAGRI_ADI = Pattern.compile("(?:\\.|::)\\s*(\\w+)");
 
     private final Path kok;
     private final Gizlilik gizlilik;
+    private final JavaKaynakCozumleyici cozumleyici = new JavaKaynakCozumleyici();
 
     public UretimIstemi(Path kok, Gizlilik gizlilik) {
         this.kok = kok;
@@ -114,8 +115,8 @@ public final class UretimIstemi {
                 s.append("; eksik dal olan satirlar ").append(h.eksikDalSatirlari());
             }
             if (!herkeseAcik(m)) {
-                String yollar = cagiranZinciri(List.of(m), metotlar).stream().filter(UretimIstemi::herkeseAcik)
-                        .map(c -> c.ad() + "()").distinct().collect(java.util.stream.Collectors.joining(", "));
+                String yollar = ilgiliMetotlar(List.of(m), metotlar).stream().filter(UretimIstemi::herkeseAcik)
+                        .map(c -> c.ad() + "()").distinct().collect(Collectors.joining(", "));
                 s.append("; PUBLIC DEGIL: dogrudan ya da reflection ile cagirma");
                 if (!yollar.isEmpty()) {
                     s.append(", su public metotlar uzerinden sina: ").append(yollar);
@@ -124,55 +125,93 @@ public final class UretimIstemi {
             s.append('\n');
         }
 
-        Map<String, Path> tipler = projeTipleri();
         Set<String> verilen = new HashSet<>();
-        Set<String> kullanilan = new LinkedHashSet<>();
-        for (String dosya : dosyalar.keySet()) {
+        for (var giris : dosyalar.entrySet()) {
+            String dosya = giris.getKey();
             String kaynak = Files.readString(kok.resolve(dosya), StandardCharsets.UTF_8);
             String sinif = dosya.substring(dosya.lastIndexOf('/') + 1, dosya.length() - ".java".length());
             verilen.add(sinif);
-            String parcalar = parcalar(kaynak, dosya, dosyalar.get(dosya), metotlar);
             s.append("\n## Kaynak (satir numarali, ilgili parcalar): ").append(dosya).append("\n```java\n")
-                    .append(kes(parcalar, sinirlar.kaynak())).append("\n```\n");
-            mevcutTest(s, sinif, sinirlar);
-            Matcher m = TIP_ADI.matcher(parcalar);
-            while (m.find()) {
-                if (tipler.containsKey(m.group(1))) {
-                    kullanilan.add(m.group(1));
-                }
-            }
+                    .append(kes(parcalar(kaynak, dosya, giris.getValue(), metotlar), sinirlar.kaynak()))
+                    .append("\n```\n");
+            Set<String> adlar = ilgiliMetotlar(giris.getValue().stream().map(h -> h.kapsam().metot()).toList(),
+                    metotlar).stream().map(KaynakMetot::ad).collect(Collectors.toCollection(LinkedHashSet::new));
+            mevcutTest(s, sinif, adlar, sinirlar);
         }
+        tipler(s, dosyalar, metotlar, verilen, sinirlar);
+        return gizlilik.kaynakIcin(s.toString());
+    }
 
-        s.append("\n## Hedef siniflarin kullandigi proje tipleri (imzalar icin)\n");
-        int toplam = 0;
-        // Dar istemde yer az: once hedef metotlarin andigi tipler (userRepository alani UserRepository'yi de anar)
-        boolean dar = sinirlar == DAR;
-        List<String> sirali = new ArrayList<>(kullanilan);
-        if (dar) {
-            String govdeler = hedefler.stream().map(h -> h.kapsam().metot().govde())
-                    .collect(java.util.stream.Collectors.joining("\n")).toLowerCase(Locale.ROOT);
-            sirali.sort(Comparator.comparing(ad -> !govdeler.contains(ad.toLowerCase(Locale.ROOT))));
+    /**
+     * Yalnizca hedef metotlarin (ve onlari cagiranlarin) gercekten kullandigi tipler. Mock'lanacak
+     * bagimliliklardan yalnizca cagrilan metotlar; diger kurucu bagimliliklarindan yalnizca tam adlari gider.
+     */
+    private void tipler(StringBuilder s, Map<String, List<Hedef>> dosyalar, List<KaynakMetot> metotlar,
+                        Set<String> verilen, Sinirlar sinirlar) throws IOException {
+        Map<String, Path> tipler = projeTipleri();
+        Set<String> kullanilan = new LinkedHashSet<>();
+        Set<String> bagimliliklar = new LinkedHashSet<>();
+        Set<String> cagrilan = new HashSet<>();
+        for (var giris : dosyalar.entrySet()) {
+            String govde = ilgiliMetotlar(giris.getValue().stream().map(h -> h.kapsam().metot()).toList(), metotlar)
+                    .stream().map(m -> StatikDenetim.yorumVeDizgesiz(m.govde())).collect(Collectors.joining("\n"));
+            tipAdlari(govde, tipler, kullanilan);
+            Matcher m = CAGRI_ADI.matcher(govde);
+            while (m.find()) {
+                cagrilan.add(m.group(1));
+            }
+            cozumleyici.alanlar(Files.readString(kok.resolve(giris.getKey()), StandardCharsets.UTF_8))
+                    .forEach((alan, tip) -> {
+                        tipAdlari(tip, tipler, bagimliliklar);
+                        if (Pattern.compile("\\b" + Pattern.quote(alan) + "\\b").matcher(govde).find()) {
+                            tipAdlari(tip, tipler, kullanilan);
+                        }
+                    });
         }
-        for (String ad : sirali) {
-            if (verilen.contains(ad)) {
+        s.append("\n## Hedef siniflarin kullandigi proje tipleri (imzalar icin)\n");
+        Deque<String> sira = new ArrayDeque<>(kullanilan);
+        int toplam = 0;
+        while (!sira.isEmpty()) {
+            String ad = sira.poll();
+            if (!verilen.add(ad)) {
                 continue;
             }
-            String imza = imzalar(Files.readString(tipler.get(ad), StandardCharsets.UTF_8));
-            if (dar) {
-                imza = imza.lines().filter(l -> !l.strip().startsWith("@"))
-                        .collect(java.util.stream.Collectors.joining("\n"));
-            }
-            String govde = kes(imza, sinirlar.tip());
+            boolean bagimlilik = bagimliliklar.contains(ad);
+            String ozet = cozumleyici.tipOzeti(Files.readString(tipler.get(ad), StandardCharsets.UTF_8),
+                    metot -> !bagimlilik || cagrilan.contains(metot));
+            String govde = kes(ozet, sinirlar.tip());
             if (toplam + govde.length() > sinirlar.tipler()) {
-                if (dar) {
-                    continue;
-                }
-                break;
+                continue;
             }
             toplam += govde.length();
-            s.append("```java\n").append(govde).append("\n```\n");
+            s.append("```java\n").append(govde).append("```\n");
+            // Cagrilan bagimlilik metotlarinin dondurdugu/aldigi tipler de gerekir (bir adim)
+            if (bagimlilik) {
+                Set<String> ek = new LinkedHashSet<>();
+                tipAdlari(ozet, tipler, ek);
+                ek.stream().filter(e -> !bagimliliklar.contains(e)).forEach(sira::add);
+            }
         }
-        return gizlilik.kaynakIcin(s.toString());
+        List<String> digerleri = bagimliliklar.stream().filter(b -> !verilen.contains(b))
+                .map(b -> paketAdi(tipler.get(b)) + "." + b).toList();
+        if (!digerleri.isEmpty()) {
+            s.append("Hedeflerin kullanmadigi diger bagimliliklar (gerekirse yalnizca @Mock): ")
+                    .append(String.join(", ", digerleri)).append('\n');
+        }
+    }
+
+    private static void tipAdlari(String metin, Map<String, Path> tipler, Set<String> hedef) {
+        Matcher m = TIP_ADI.matcher(metin);
+        while (m.find()) {
+            if (tipler.containsKey(m.group(1))) {
+                hedef.add(m.group(1));
+            }
+        }
+    }
+
+    private String paketAdi(Path dosya) {
+        String yol = kok.resolve("backend/src/main/java").relativize(dosya.getParent()).toString();
+        return yol.replace('\\', '.').replace('/', '.');
     }
 
     static String mevcutTestsiz(String istem) {
@@ -192,8 +231,11 @@ public final class UretimIstemi {
         return s.toString();
     }
 
-    /** Sinifin mevcut unit testleri: kucukse tamami, buyukse basi (stil, kurulum) ve butun test adlari. */
-    private void mevcutTest(StringBuilder s, String sinif, Sinirlar sinirlar) throws IOException {
+    /**
+     * Sinifin mevcut unit testlerinden yalnizca ilgili olanlar: kurulum kismi (stil) ve hedef metotlari cagiran
+     * test metotlari. Hicbiri cagirmiyorsa ornek olarak ilk test gider.
+     */
+    private void mevcutTest(StringBuilder s, String sinif, Set<String> adlar, Sinirlar sinirlar) throws IOException {
         Path klasor = kok.resolve("backend/src/test/java/com/teamtime/unit");
         if (!Files.isDirectory(klasor)) {
             return;
@@ -206,20 +248,38 @@ public final class UretimIstemi {
         if (testler.isEmpty()) {
             s.append("\n").append(sinif).append(" icin mevcut unit testi yok.\n");
         }
+        Pattern ilgili = Pattern.compile("\\b(" + adlar.stream().map(Pattern::quote).collect(Collectors.joining("|"))
+                + ")\\s*\\(");
         for (Path p : testler) {
-            String icerik = Files.readString(p, StandardCharsets.UTF_8);
-            s.append("\n## Mevcut testler (tekrar etme): ").append(p.getFileName()).append("\n```java\n");
-            if (icerik.length() <= sinirlar.test()) {
-                s.append(icerik);
-            } else {
-                s.append(icerik, 0, sinirlar.testBasi()).append("\n// ... dosyanin kalani kisaltildi. Butun testler:\n");
-                Matcher m = TEST_ADI.matcher(icerik);
-                int adSonu = s.length() + Math.min(sinirlar.testAdlari(), Integer.MAX_VALUE - s.length());
-                while (s.length() < adSonu && m.find()) {
-                    s.append("// ").append(m.group(1) != null ? m.group(1) : m.group(2) + "()").append('\n');
-                }
+            String icerik = Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n");
+            List<JavaKaynakCozumleyici.Aralik> metotlar = cozumleyici.metotAraliklari(icerik);
+            List<String> testMetotlari = metotlar.stream().filter(JavaKaynakCozumleyici.Aralik::test)
+                    .map(a -> icerik.substring(a.bas(), a.son())).toList();
+            if (testMetotlari.isEmpty()) {
+                continue;
             }
-            s.append("\n```\n");
+            int ilkTest = metotlar.stream().filter(JavaKaynakCozumleyici.Aralik::test)
+                    .mapToInt(JavaKaynakCozumleyici.Aralik::bas).min().orElseThrow();
+            String bas = icerik.substring(0, ilkTest).lines()
+                    .filter(l -> !l.isBlank() && !l.startsWith("import ")).collect(Collectors.joining("\n"));
+            s.append("\n## Mevcut testler (tekrar etme): ").append(p.getFileName()).append("\n```java\n")
+                    .append(kes(bas, sinirlar.testBasi())).append('\n');
+            List<String> secilen = testMetotlari.stream().filter(t -> ilgili.matcher(t).find()).toList();
+            boolean ornek = secilen.isEmpty();
+            int eklenen = 0;
+            int uzunluk = 0;
+            for (String t : ornek ? testMetotlari.subList(0, 1) : secilen) {
+                if (uzunluk + t.length() > sinirlar.test()) {
+                    continue;
+                }
+                uzunluk += t.length();
+                eklenen++;
+                s.append("    ").append(t).append('\n');
+            }
+            s.append("// dosyada ").append(testMetotlari.size()).append(" test var; ")
+                    .append(ornek ? "hedef metotlari cagiran yok (gosterilen yalnizca stil ornegi)"
+                            : "hedef metotlari cagiran " + secilen.size() + " testten " + eklenen + " tanesi gosterildi")
+                    .append("\n```\n");
         }
     }
 
@@ -234,21 +294,41 @@ public final class UretimIstemi {
         return sonuc;
     }
 
-    /** Verilen metotlar ile ayni dosyada onlari (dolayli) cagiranlar. */
-    private static Set<KaynakMetot> cagiranZinciri(List<KaynakMetot> hedefler, List<KaynakMetot> metotlar) {
+    /**
+     * Hedefler; public olmayan hedef icin ayrica ona ulasan en kisa {@value #YOL_SAYISI} public metot (aradaki
+     * metotlarla). Public hedefin cagiranlari ve diger yollar test yazmak icin gerekmez, istemi sisirir.
+     */
+    private static Set<KaynakMetot> ilgiliMetotlar(List<KaynakMetot> hedefler, List<KaynakMetot> metotlar) {
         Set<KaynakMetot> secilen = new LinkedHashSet<>(hedefler);
-        for (int derinlik = 0; derinlik < CAGIRAN_DERINLIGI; derinlik++) {
-            List<KaynakMetot> cagiranlar = new ArrayList<>();
-            for (KaynakMetot aranan : secilen) {
-                Pattern cagri = Pattern.compile("(\\b|::)" + Pattern.quote(aranan.ad()) + "\\s*(\\(|\\))");
-                metotlar.stream()
-                        .filter(m -> m.dosya().equals(aranan.dosya()) && !m.ad().equals(aranan.ad())
-                                && cagri.matcher(m.govde()).find())
-                        .forEach(cagiranlar::add);
+        for (KaynakMetot hedef : hedefler) {
+            if (herkeseAcik(hedef)) {
+                continue;
             }
-            secilen.addAll(cagiranlar);
+            List<List<KaynakMetot>> yollar = new ArrayList<>();
+            List<List<KaynakMetot>> uclar = List.of(List.of(hedef));
+            for (int derinlik = 0; derinlik < CAGIRAN_DERINLIGI && yollar.size() < YOL_SAYISI; derinlik++) {
+                List<List<KaynakMetot>> sonraki = new ArrayList<>();
+                for (List<KaynakMetot> yol : uclar) {
+                    for (KaynakMetot c : cagiranlar(yol.get(yol.size() - 1), metotlar)) {
+                        List<KaynakMetot> uzun = new ArrayList<>(yol);
+                        uzun.add(c);
+                        (herkeseAcik(c) ? yollar : sonraki).add(uzun);
+                    }
+                }
+                uclar = sonraki;
+            }
+            // Public yol bulunamadiysa dogrudan cagiranlar gosterilir
+            (yollar.isEmpty() ? uclar : yollar).stream()
+                    .sorted(Comparator.comparingInt(y -> y.stream().mapToInt(m -> m.govde().length()).sum()))
+                    .limit(YOL_SAYISI).forEach(secilen::addAll);
         }
         return secilen;
+    }
+
+    private static List<KaynakMetot> cagiranlar(KaynakMetot aranan, List<KaynakMetot> metotlar) {
+        Pattern cagri = Pattern.compile("(\\b|::)" + Pattern.quote(aranan.ad()) + "\\s*(\\(|\\))");
+        return metotlar.stream().filter(m -> m.dosya().equals(aranan.dosya()) && !m.ad().equals(aranan.ad())
+                && cagri.matcher(m.govde()).find()).toList();
     }
 
     private static boolean herkeseAcik(KaynakMetot m) {
@@ -261,13 +341,13 @@ public final class UretimIstemi {
     static String parcalar(String kaynak, String dosya, List<Hedef> hedefler, List<KaynakMetot> metotlar) {
         List<String> satirlar = kaynak.lines().toList();
         List<KaynakMetot> sinifMetotlari = metotlar.stream().filter(m -> m.dosya().equals(dosya)).toList();
-        Set<KaynakMetot> secilen = cagiranZinciri(hedefler.stream().map(h -> h.kapsam().metot()).toList(), metotlar);
+        Set<KaynakMetot> secilen = ilgiliMetotlar(hedefler.stream().map(h -> h.kapsam().metot()).toList(), metotlar);
         sinifMetotlari.stream().filter(KaynakMetot::kurucu).forEach(secilen::add);
 
         int ilkMetot = sinifMetotlari.stream().mapToInt(KaynakMetot::baslangicSatiri).min().orElse(1);
         BitSet alinan = new BitSet();
         alinan.set(1, Math.max(1, ilkMetot));
-        // Once hedefler: sinir asilirsa sondaki cagiranlar kesilsin
+        // Once hedefler: sinir asilirsa sondaki cagiranlar kesilsin (kaynak sirasi korunur)
         secilen.forEach(m -> alinan.set(m.baslangicSatiri(), m.bitisSatiri() + 1));
         StringBuilder s = new StringBuilder();
         int onceki = 0;
@@ -277,21 +357,6 @@ public final class UretimIstemi {
             }
             s.append(i).append(": ").append(satirlar.get(i - 1)).append('\n');
             onceki = i;
-        }
-        return s.toString();
-    }
-
-    /** Tipin bildirimi, alanlari ve metot imzalari; metot govdeleri ve import satirlari atilir. */
-    static String imzalar(String kaynak) {
-        StringBuilder s = new StringBuilder();
-        int derinlik = 0;
-        for (String satir : kaynak.lines().toList()) {
-            if (derinlik <= 1 && !satir.isBlank() && !satir.startsWith("import ") && !satir.strip().equals("}")) {
-                s.append(satir).append('\n');
-            }
-            String yalin = StatikDenetim.yorumVeDizgesiz(satir);
-            derinlik += (int) (yalin.chars().filter(c -> c == '{').count()
-                    - yalin.chars().filter(c -> c == '}').count());
         }
         return s.toString();
     }

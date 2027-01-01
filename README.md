@@ -196,6 +196,11 @@ Gemini kotası harcamadan yerel modelle denemek için:
 `ollama pull qwen2.5-coder:7b`, sonra `LLM_SAGLAYICI=ollama OLLAMA_MODEL=qwen2.5-coder:7b bash ai-agent/run.sh uret`
 (`OLLAMA_URL`, `OLLAMA_NUM_CTX` ve diğer ayarlar: [ai-agent/README.md](ai-agent/README.md#yerel-model-ollama)).
 
+**LLM ile test üretimi ve insan onayı.** Ajan eksik testleri LLM'e yazdırır, ağsız bir konteynerde iki kez
+çalıştırır ve yalnızca iki koşuda da geçip kapsamı artıranları önerir. Yerelde `bash ai-agent/run.sh onayla` tek tek
+sorar; Actions'ta `main`'e push sonrası `ai-agent/test-onerileri` dalından PR açılır. Ajan `main`'e hiçbir zaman
+kendisi yazmaz ([ayrıntı](ai-agent/README.md#onay-akisi)).
+
 **Bilerek test silmek.** [ai-agent/kabul-edilen-test-silmeleri.txt](ai-agent/kabul-edilen-test-silmeleri.txt)
 dosyasına `test kimliği | gerekçe` yazılır. Bu yalnızca K4'ü kapatır; silme kapsamı düşürüyorsa K3 ve K5 yine
 uygulanır.

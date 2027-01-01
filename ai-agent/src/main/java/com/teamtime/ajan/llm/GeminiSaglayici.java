@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class GeminiSaglayici implements LlmSaglayici {
 
@@ -28,7 +29,7 @@ public final class GeminiSaglayici implements LlmSaglayici {
     private final String model;
     private final HttpTasima tasima;
     private final Consumer<Duration> bekle;
-    private final Duration zamanAsimi;
+    private final Supplier<Duration> zamanAsimi;
     private final ObjectMapper json = new ObjectMapper();
 
     public GeminiSaglayici(String anahtar, String model, HttpTasima tasima, Consumer<Duration> bekle) {
@@ -37,6 +38,12 @@ public final class GeminiSaglayici implements LlmSaglayici {
 
     public GeminiSaglayici(String anahtar, String model, HttpTasima tasima, Consumer<Duration> bekle,
                            Duration zamanAsimi) {
+        this(anahtar, model, tasima, bekle, () -> zamanAsimi);
+    }
+
+    /** @param zamanAsimi her istekten once sorulur; sifir ise istek atilmaz (sure butcesi doldu) */
+    public GeminiSaglayici(String anahtar, String model, HttpTasima tasima, Consumer<Duration> bekle,
+                           Supplier<Duration> zamanAsimi) {
         this.zamanAsimi = zamanAsimi;
         this.anahtar = anahtar.trim();
         this.model = model;
@@ -59,6 +66,10 @@ public final class GeminiSaglayici implements LlmSaglayici {
         if (!model.matches("[A-Za-z0-9._-]+")) {
             throw new LlmHatasi("gecersiz model adi");
         }
+        Duration sure = zamanAsimi.get();
+        if (sure.isZero() || sure.isNegative()) {
+            throw new LlmHatasi("sure siniri: istek atilmadi");
+        }
         try {
             Map<String, Object> uretim = new HashMap<>(Map.of("responseMimeType", "application/json",
                     "temperature", 0.2));
@@ -78,7 +89,7 @@ public final class GeminiSaglayici implements LlmSaglayici {
                 // Anahtar URL'ye konmaz; yalnizca baslikta gider
                 istek = HttpRequest.newBuilder(URI.create(
                                 "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"))
-                        .timeout(zamanAsimi)
+                        .timeout(sure)
                         .header("Content-Type", "application/json")
                         .header("x-goog-api-key", anahtar)
                         .POST(HttpRequest.BodyPublishers.ofString(govde))

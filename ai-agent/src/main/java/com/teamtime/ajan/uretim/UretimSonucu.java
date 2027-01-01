@@ -9,7 +9,17 @@ import java.util.List;
  */
 public record UretimSonucu(String atlanmaNedeni, List<Hedef> hedefler, List<Dosya> dosyalar,
                            List<TestKutusu.TestSonucu> testler, List<Artis> hedefKapsami, List<Artis> toplamKapsam,
-                           List<String> modeller, List<String> notlar, long sureSaniye) {
+                           List<String> modeller, List<String> notlar, long sureSaniye,
+                           List<Aday> adaylar) {
+
+    /**
+     * Insan onayina sunulabilecek dosya: testleri iki kosuda da gecti ve tek basina kapsami artiriyor.
+     *
+     * @param yol     aday klasorune gore (com/teamtime/uretilen/...Tests.java)
+     * @param testler iki kosuda da gecen test metotlari
+     */
+    public record Aday(String yol, List<String> testler, Artis artis) {
+    }
 
     /** @param durum "derlendi", "duzeltilip derlendi", "derlenemedi, atildi" ya da "reddedildi" */
     public record Dosya(String yol, String durum, String aciklama) {
@@ -26,6 +36,6 @@ public record UretimSonucu(String atlanmaNedeni, List<Hedef> hedefler, List<Dosy
     public String testOzeti() {
         return testler.size() + " test: " + say(TestKutusu.Sonuc.GECTI) + " gecti, "
                 + say(TestKutusu.Sonuc.KALDI) + " kaldi, " + say(TestKutusu.Sonuc.AJAN_HATA) + " AJAN-HATA, "
-                + say(TestKutusu.Sonuc.ATLANDI) + " atlandi";
+                + say(TestKutusu.Sonuc.ATLANDI) + " atlandi, " + say(TestKutusu.Sonuc.KARARSIZ) + " kararsiz (elendi)";
     }
 }

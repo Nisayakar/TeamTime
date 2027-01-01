@@ -210,6 +210,7 @@ pipeline {
                         karar = sh(returnStatus: true, script: 'bash ai-agent/ci.sh karar')
                         // 3/3: LLM eksik testleri yazar; testler ağsız, docker.sock'suz ayrı bir konteynerde
                         // çalışır. Sonuç yalnızca raporlanır, karara girmez (K1-K6 verir).
+                        // Süre sınırları ci.sh'de. Jenkins'in GitHub'a yazma yetkisi yoktur; PR'ı yalnızca Actions açar.
                         withEnv(["URETIM_KIMLIK=jenkins-${env.BUILD_NUMBER}"]) {
                             sh(returnStatus: true, script: 'bash ai-agent/ci.sh uret')
                         }
@@ -224,7 +225,7 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'ai-agent/target/rapor/**, ai-agent/target/uretilen-testler/**',
+                    archiveArtifacts artifacts: 'ai-agent/target/rapor/**, ai-agent/target/uretilen-testler/**, ai-agent/target/uretim-adaylari/**',
                             allowEmptyArchive: true
                     publishHTML(target: [reportName: 'AI Agent Raporu', reportDir: 'ai-agent/target/rapor',
                             reportFiles: 'rapor.html', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: true])

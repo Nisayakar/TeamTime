@@ -45,13 +45,13 @@ public final class UretilenTestCalistirici implements TestKutusu {
     }
 
     @Override
-    public Kosu calistir(Path testKlasoru, Collection<String> haricTestler, Duration sure) throws IOException {
+    public Kosu calistir(Path testKlasoru, Duration sure) throws IOException {
         Path hazirlik = calismaKlasoru.resolve("girdi");
         Path cikti = calismaKlasoru.resolve("cikti");
         sil(hazirlik);
         sil(cikti);
         Files.createDirectories(hazirlik);
-        hazirla(hazirlik, testKlasoru, haricTestler, sure);
+        List<String> siniflar = hazirla(hazirlik, testKlasoru, sure);
 
         String ad = "teamtime-uretilen-" + kimlik + "-" + UUID.randomUUID().toString().substring(0, 8);
         String hacim = ad + "-kaynak";
@@ -68,9 +68,9 @@ public final class UretilenTestCalistirici implements TestKutusu {
             Surec kosu = komut(sure.plusSeconds(30), "docker", "start", "-a", ad);
             Files.createDirectories(cikti);
             komut(Duration.ofSeconds(60), "docker", "cp", ad + ":/tmp/cikti/.", cikti.toString());
-            return sonuc(cikti, kosu);
+            return sonuc(cikti, kosu, siniflar);
         } catch (IOException e) {
-            return new Kosu(true, "", List.of(), null, "test konteyneri calistirilamadi: " + e.getMessage());
+            return new Kosu(true, "", List.of(), Map.of(), "test konteyneri calistirilamadi: " + e.getMessage());
         } finally {
             komut(Duration.ofSeconds(30), "docker", "rm", "-f", "-v", ad, ad + "-kopya");
             komut(Duration.ofSeconds(30), "docker", "volume", "rm", "-f", hacim);
@@ -97,8 +97,7 @@ public final class UretilenTestCalistirici implements TestKutusu {
     }
 
     /** Konteynere gidecek her sey: derlenmis uygulama siniflari, bagimliliklar, araclar ve uretilen testler. */
-    private void hazirla(Path hazirlik, Path testKlasoru, Collection<String> haricTestler, Duration sure)
-            throws IOException {
+    private List<String> hazirla(Path hazirlik, Path testKlasoru, Duration sure) throws IOException {
         Path siniflar = kok.resolve("backend/target/classes");
         if (!Files.isDirectory(siniflar)) {
             throw new IOException("backend/target/classes yok (once backend derlenmeli)");
@@ -134,50 +133,61 @@ public final class UretilenTestCalistirici implements TestKutusu {
         }
         Files.write(hazirlik.resolve("kaynaklar.txt"), kaynaklar, StandardCharsets.UTF_8);
 
-        StringBuilder haric = new StringBuilder();
-        for (String t : haricTestler) {
-            if (t.matches("[\\p{L}\\p{N}_.$#]+")) {
-                haric.append(" --exclude-methodname='^").append(t.replace(".", "\\.").replace("$", "\\$"))
-                        .append(".*'");
-            }
-        }
-        Files.writeString(hazirlik.resolve("calistir.sh"), betik(mockito, haric.toString(), sure),
+        // Dosya adi = sinif adi (TestDosyasiYazici kurali); harf, rakam ve "_" disinda karakter tasimaz
+        List<String> siniflarAdlari = kaynaklar.stream()
+                .map(k -> k.substring(k.lastIndexOf('/') + 1, k.length() - ".java".length())).toList();
+        Files.writeString(hazirlik.resolve("calistir.sh"), betik(mockito, siniflarAdlari, sure),
                 StandardCharsets.UTF_8);
+        return siniflarAdlari;
     }
 
-    static String betik(String mockitoJar, String haricSecenekleri, Duration sure) {
+    /** Her test sinifi ayri JVM'de: kapsam ve sonuc sinif (dosya) basina ayrilir. */
+    static String betik(String mockitoJar, List<String> siniflar, Duration sure) {
         String mockito = mockitoJar == null ? "" : " -javaagent:/kaynak/lib/" + mockitoJar;
         return """
                 export HOME=/tmp LANG=C.UTF-8
-                mkdir -p /tmp/cikti /tmp/siniflar
+                mkdir -p /tmp/cikti/exec /tmp/siniflar
                 CP=/kaynak/siniflar:/kaynak/arac/junit-console.jar
                 for j in /kaynak/lib/*.jar; do CP="$CP:$j"; done
                 javac -J-Xmx384m -proc:none -encoding UTF-8 -d /tmp/siniflar -cp "$CP" @/kaynak/kaynaklar.txt \\
                     > /tmp/cikti/derleme.txt 2>&1 || { echo derlenemedi > /tmp/cikti/derleme-hatasi; exit 0; }
-                timeout %d java -Xmx384m -Xshare:off -Dfile.encoding=UTF-8 \\
-                    -javaagent:/kaynak/arac/jacoco-agent.jar=destfile=/tmp/cikti/uretilen.exec,includes=com.teamtime.*%s \\
-                    -cp "/tmp/siniflar:$CP" org.junit.platform.console.ConsoleLauncher execute \\
-                    --disable-banner --details=summary --scan-class-path /tmp/siniflar --include-classname='.*Tests'%s \\
-                    --config=junit.jupiter.execution.timeout.default=20s --reports-dir=/tmp/cikti/raporlar \\
-                    > /tmp/cikti/calistirma.txt 2>&1
-                echo $? > /tmp/cikti/cikis-kodu
-                """.formatted(Math.max(20, sure.toSeconds()), mockito, haricSecenekleri);
+                for S in %s; do
+                    timeout %d java -Xmx384m -Xshare:off -Dfile.encoding=UTF-8 \\
+                        -javaagent:/kaynak/arac/jacoco-agent.jar=destfile=/tmp/cikti/exec/$S.exec,includes=com.teamtime.*%s \\
+                        -cp "/tmp/siniflar:$CP" org.junit.platform.console.ConsoleLauncher execute \\
+                        --disable-banner --details=summary --select-class %s.$S \\
+                        --config=junit.jupiter.execution.timeout.default=20s --reports-dir=/tmp/cikti/raporlar/$S \\
+                        >> /tmp/cikti/calistirma.txt 2>&1
+                    echo "$S $?" >> /tmp/cikti/cikis-kodu
+                done
+                """.formatted(String.join(" ", siniflar), Math.max(20, sure.toSeconds()), mockito,
+                TestDosyasiYazici.PAKET);
     }
 
     /** Konteynerden gelen dosyalara guvenilmez: yalnizca gercek dosyalar okunur (sembolik bag izlenmez). */
-    private Kosu sonuc(Path cikti, Surec kosu) throws IOException {
+    private Kosu sonuc(Path cikti, Surec kosu, List<String> siniflar) throws IOException {
         if (dosya(cikti.resolve("derleme-hatasi"))) {
             String cikisi = dosya(cikti.resolve("derleme.txt"))
                     ? Files.readString(cikti.resolve("derleme.txt"), StandardCharsets.UTF_8) : "";
-            return new Kosu(false, cikisi, List.of(), null, null);
+            return new Kosu(false, cikisi, List.of(), Map.of(), null);
         }
-        Path rapor = cikti.resolve("raporlar/TEST-junit-jupiter.xml");
-        if (!Files.isDirectory(cikti.resolve("raporlar"), LinkOption.NOFOLLOW_LINKS) || !dosya(rapor)) {
-            String neden = kosu.zamanAsimi() ? "sure siniri asildi" : "cikis kodu " + kosu.kod();
-            return new Kosu(true, "", List.of(), null, "testler sonuc uretmedi (" + neden + "; bellek " + BELLEK + ")");
+        List<TestSonucu> testler = new ArrayList<>();
+        Map<String, Path> kapsam = new LinkedHashMap<>();
+        for (String sinif : siniflar) {
+            Path klasor = cikti.resolve("raporlar").resolve(sinif);
+            Path rapor = klasor.resolve("TEST-junit-jupiter.xml");
+            if (!Files.isDirectory(klasor, LinkOption.NOFOLLOW_LINKS) || !dosya(rapor)) {
+                String neden = kosu.zamanAsimi() ? "sure siniri asildi" : "cikis kodu " + kosu.kod();
+                return new Kosu(true, "", List.of(), Map.of(),
+                        "testler sonuc uretmedi: " + sinif + " (" + neden + "; bellek " + BELLEK + ")");
+            }
+            testler.addAll(testler(rapor));
+            Path exec = cikti.resolve("exec").resolve(sinif + ".exec");
+            if (dosya(exec)) {
+                kapsam.put(TestDosyasiYazici.PAKET + "." + sinif, exec);
+            }
         }
-        Path exec = cikti.resolve("uretilen.exec");
-        return new Kosu(true, "", testler(rapor), dosya(exec) ? exec : null, null);
+        return new Kosu(true, "", testler, kapsam, null);
     }
 
     private static boolean dosya(Path p) {

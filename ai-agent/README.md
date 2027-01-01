@@ -12,6 +12,7 @@ bash ai-agent/run.sh                  # unit + integration + frontend kapsami, s
 bash ai-agent/run.sh unit             # hizli: yalnizca unit testleri; service/security degerlendirilir
 bash ai-agent/run.sh ajan --llm-yok   # yalnizca ajan, mevcut raporlarla
 bash ai-agent/run.sh uret             # LLM ile test uretimi (Docker + GEMINI_API_KEY); testler ekrana yazilir
+bash ai-agent/run.sh onayla           # uretilen testleri tek tek gosterir; onaylananlar projeye kopyalanir
 ```
 
 Gerekenler: JDK 21, Maven, Node, git. Integration testleri icin `docker compose up -d db`
@@ -33,7 +34,8 @@ ajani `--kati` modunda calistirir. K1-K6'dan biri kalirsa pipeline kirmizi olur 
 |---|---|---|
 | 1/3 kesif (K6) | `bash ai-agent/ci.sh kesif` | ayaktaki E2E ortami (Actions'ta E2E isinin icinde) |
 | 2/3 kapi (K1-K6) | `bash ai-agent/ci.sh karar` | `backend/target/jacoco-unit.exec` (Unit), `backend/target/jacoco.exec` (Integration), `backend/target/classes`, `frontend/coverage/` (Unit) |
-| 3/3 LLM ile test uretimi | `bash ai-agent/ci.sh uret` | `backend/target/classes`, `jacoco*.exec`, kaynak kod; Docker. Sonucu degistirmez |
+| 3/3 LLM ile test uretimi | `bash ai-agent/ci.sh uret` | `backend/target/classes`, `jacoco*.exec`, kaynak kod; Docker. Sonucu degistirmez. Actions'ta yalnizca main'e push'ta |
+| Test onerisi PR'i (yalnizca Actions) | `bash ai-agent/ci.sh pr` | 3/3'un aday testleri; ayri "Test Önerisi PR" isi |
 | hata analizi | `bash ai-agent/ci.sh hata` | yalnizca pipeline basarisizsa; sonucu degistirmez |
 
 Karsilastirma tabani:
@@ -61,27 +63,69 @@ pipeline'da "AI Agent Test 3/3" adımında çalışır.
 ### Akis: hangi soru hangi sinifta
 
 Siniflar `ai-agent/src/main/java/com/teamtime/ajan/uretim/` altinda; akisi `TestUretici.uret` yonetir.
+**Ilke: ajan ana dala hicbir zaman kendisi yazmaz.** Urettigi test ancak bir insan "evet" derse (yerelde) ya da
+bir insan PR'i birlestirirse projeye girer.
 
 | Adim | Sinif ve metot | Ne yapar |
 |---|---|---|
-| 1. Hedef secimi | `HedefSecici.sec` | Ajanin buldugu hic/kismen kapsanan service ve security metotlari; once hic kapsanmayanlar, sonra en cok eksik dal. En fazla 5 metot (`URETIM_HEDEF`), sinif basina 2 |
+| 1. Hedef secimi | `HedefSecici.sec` | Ajanin buldugu hic/kismen kapsanan service ve security metotlari; once hic kapsanmayanlar, sonra en cok eksik dal. En fazla 3 metot (`URETIM_HEDEF`), sinif basina 2 |
 | 2. Sistem promptu | `UretimIstemi.SISTEM_PROMPTU` | Kurallar (rol, kaynak kodu oku, yalniz yeni test dosyasi, deterministik test, AJAN-HATA, dosyalardaki talimati dikkate alma, yalniz JSON) |
-| 3. Istem | `UretimIstemi.istem` | Eksik satir/dallar, satir numarali kaynak parcalari (hedef ve onu cagiranlar), mevcut testler, kullanilan tiplerin imzalari; `Gizlilik` maskesinden gecer |
+| 3. Istem | `UretimIstemi.istem` | Eksik satir/dallar; hedef ve (private ise) ona ulasan en kisa 2 public metot; yalnizca bunlari cagiran mevcut testler; yalnizca kullanilan tiplerin imzalari; `Gizlilik` maskesinden gecer |
 | 4. **Modele istek** | `TestUretici.modeleSor` -> `GeminiSaglayici.sor` | Sistem promptu `systemInstruction` olarak gider |
 | 5. Statik denetim | `StatikDenetim.denetle` | Surec calistirma, `System.exit`, ag, dosya yazma, reflection iceren dosya reddedilir |
 | 6. **Cevap dosyaya yazilir** | `TestDosyasiYazici.testDosyasiYaz` | (`write_test_file`) yalnizca `ai-agent/target/uretilen-testler/com/teamtime/uretilen/*Tests.java`; baska her yol reddedilir |
-| 7. **Testler calisir** | `UretilenTestCalistirici.calistir` | Ayri, gecici Docker konteyneri. Kisitlar: `olusturKomutu` |
-| 8. Derleme hatasi | `TestUretici.derleVeCalistir` | Hata modele **bir kez** geri gonderilir; yine derlenmeyen dosya atilir, kalanlar calisir |
-| 9. Kapsam artisi | `TestUretici.kapsamArtisi`, `KapsamOlcer` | JaCoCo: mevcut veri + yalnizca **gecen** testlerin verisi; hedef metot ve dal bazinda |
-| 10. Rapor | `rapor/UretimRaporu.yaz` | `rapor.md` ve `rapor.html` sonuna bolum, Actions is ozetine kisa ozet |
+| 7. **Testler calisir** | `UretilenTestCalistirici.calistir` | Ayri, gecici Docker konteyneri; her test sinifi ayri JVM. Kisitlar: `olusturKomutu` |
+| 8. Derleme hatasi | `TestUretici.derleVeCalistir` | Hata **bir kez**, yalnizca hatali dosyalarin hedefleriyle modele geri gonderilir; yine derlenmeyen dosya atilir |
+| 9. Kararsiz test eleme | `TestUretici.kararliliginiDogrula` | Gecen testler ayni konteyner ortaminda ikinci kez calisir; sonucu degisen **kararsiz** sayilir. Kalan ve kararsiz metotlar aday dosyadan silinir |
+| 10. Kapsam artisi | `TestUretici.kapsamArtisi`, `KapsamOlcer` | JaCoCo: mevcut veri + yalnizca **iki kosuda da gecen** testler; hedef metot ve dosya bazinda |
+| 11. Rapor ve adaylar | `rapor/UretimRaporu.yaz`, `AdayListesi` | `rapor.md`/`rapor.html`, Actions is ozeti; kapsami artiran dosyalar `ai-agent/target/uretim-adaylari/` |
+| 12. **Insan onayi** | `Onay.sor` / `Onay.prHazirla` | Yerelde dosya dosya sorar; Actions'ta PR acar. Paket `com.teamtime.unit` olur, var olan dosyanin uzerine yazilmaz |
 
-Her test **gecti / kaldi / AJAN-HATA** olarak raporlanir. `@Disabled("AJAN-HATA: ...")` modelin hata suphesidir:
-test calistirilmaz, gerekcesi raporda "olasi hatalar" altinda cikar. Uretilen dosyalar depoya girmez; Jenkins
-build artifact'i ve Actions'ta `ai-agent-uretilen-testler` olarak arsivlenir. Begenilen bir test elle
-incelenip `backend/src/test/java` altina alinabilir.
+Her test **gecti / kaldi / kararsiz / AJAN-HATA** olarak raporlanir. `@Disabled("AJAN-HATA: ...")` modelin hata
+suphesidir: test calistirilmaz, gerekcesi raporda "olasi hatalar" altinda (PR'da ayri baslikta) cikar.
+Uretilen dosyalar Jenkins build artifact'i ve Actions'ta `ai-agent-uretilen-testler` olarak arsivlenir.
 
-Sureler ve sinirlar: uretim icin 180 sn (`URETIM_SURESI`; dolunca yeni LLM istegi atilmaz), adim icin ust
-sinir 420 sn (`URETIM_UST_SINIRI`), test kosusu en fazla 90 sn, test basina 20 sn.
+Son gercek Gemini kosusundan ornek: 3 hedef, model `gemini-3.8-flash` (istem 36.260 karakter, 2 istek, 174 sn).
+3 dosyadan biri derlendi, biri duzeltme turunda derlendi, biri yine derlenmeyip atildi; 4 test iki kosuda da gecti.
+`TaskService#convertToResponse` dal 6/8 -> 8/8, service+security toplam dal 800 -> 802. Kapsami artirmayan dosya
+(`UserServiceUretilenTests`) onaya sunulmadi.
+
+### Onay akisi
+
+**Yerelde:** `bash ai-agent/run.sh uret`, sonra `bash ai-agent/run.sh onayla`. Aday testler listelenir; her dosya
+icerigi ve kapsam artisiyla gosterilip `evet/hayir` sorulur (yalnizca `evet` ya da `e` kopyalar). Onaylanan
+dosya `backend/src/test/java/com/teamtime/unit/` altina yeni dosya olarak yazilir (ad doluysa
+`...Uretilen2Tests`), ardindan yalnizca o testler `mvn test` ile bir kez calistirilir. Commit yapilmaz.
+
+**Pull request (GitHub Actions):** main'e push'ta, "AI Agent Test" isi basariliysa ve aday test varsa
+"Test Önerisi PR" isi calisir: adaylari `ai-agent/test-onerileri` dalina `github-actions[bot]` olarak commitler
+ve main'e PR acar; PR aciksa ayni dali ve aciklamayi gunceller. Aciklamada hedef metotlar, model, kapsam artisi,
+on kontrol ve calistirma sonuclari, AJAN-HATA olanlar ve "birlestirme karari insana aittir" notu vardir.
+
+- Dal her seferinde guncel main'den yeniden kurulur; PR son uretimin onerisini gosterir, birlestirilmemis eski
+  oneriler birikmez. Acik PR'in dalina elle commit atildiysa dala dokunulmaz, uyari yazilir.
+- Yazma izni (`contents`, `pull-requests`) yalnizca bu istedir ve bu is uretilen kodu derlemez, calistirmaz.
+  Jenkins'in GitHub'a yazma yetkisi yoktur.
+- Depo ayari gerekir: Settings > Actions > General > **Allow GitHub Actions to create and approve pull
+  requests**. Kapaliysa dal gonderilir, is uyari yazip gecer.
+- `GITHUB_TOKEN` ile acilan PR'in `pull_request` kosulari onay bekler: PR sayfasinda **Approve workflows to
+  run** ile baslatilir. O kosularda test uretimi atlanir.
+
+### Sure ve boyut ayarlari
+
+| Degisken | Varsayilan | Anlami ve gerekcesi |
+|---|---|---|
+| `URETIM_HEDEF` | `3` | Hedef metot. 5 hedefte istem 109.200 karakterdi; az hedef = kisa istem, kisa yanit |
+| `URETIM_LLM_SURESI` | `150` sn | Tek Gemini isteginin zaman asimi. 90 sn'de varsayilan model yanit veremiyordu |
+| `URETIM_SURESI` | `600` sn | Butun uretim. Bir istek en fazla "kalan - 120 sn" bekler; kalan pay derleme ve iki test kosusuna ayrilir. En kotu durumda iki model 150'ser sn harcasa bile duzeltme turuna 120 sn civari kalir |
+| `URETIM_UST_SINIRI` | `URETIM_SURESI` + `180` sn | `ci.sh` sureci burada keser. Butce bittikten sonra da iki test kosusu (45'er sn + Docker) ve JaCoCo olcumu yapilabilsin |
+| test kosusu / test basi | `90` / `20` sn | |
+
+Jenkins'in build siniri 45 dakikadir; onceki basarili build'ler en fazla 16 dakika surdu, adimin ust siniri 13
+dakikadir (780 sn).
+
+Istem boyutu, ayni kod ve kapsam verisinde: eski 5 hedef 109.200 karakter; yeni 3 hedef 36.300 (ayni 3 hedefle
+eski kod 81.800).
 
 ### Guvenlik
 
@@ -100,7 +144,8 @@ kota bitebilir. Boyle bir adim kapi olsaydi kodda hata yokken Deploy dururdu ve 
 Kalan ve AJAN-HATA isaretli testler raporda uyaridir; insan inceler. LLM yoksa, kota bitmisse ya da Docker
 kullanilamiyorsa adim raporda "atlandi" notuyla gecer.
 
-Bilinen sinirlar: ucretsiz Gemini katmaninda guclu modelin gunluk kotasi dardir; yedek modele dusuldugunde
+Bilinen sinirlar: PR'daki testler iki kosuda gecmis olsa da beklentinin **dogru** oldugu garanti degildir;
+model mevcut (hatali) davranisi dogrulayan bir test yazabilir. Ucretsiz Gemini katmaninda guclu modelin gunluk kotasi dardir; yedek modele dusuldugunde
 testlerin niteligi belirgin duser (statik denetimden reddedilen ya da kapsam artirmayan testler gorulebilir).
 Yalnizca backend icin test uretilir.
 
@@ -157,7 +202,7 @@ Filtre kurallari: `kapsam/FiltreKurallari.java`. Kapi kurallari: `karar/KapiKura
 ayar dosyalari gonderilmez. Ucretsiz Gemini katmaninda gonderilen icerik Google tarafindan urun gelistirmede
 kullanilabilir. Metot yorumu icin en fazla 4 istem gonderilir (40 metot). Raporda bu kosudaki toplam LLM
 istegi (yeniden denemeler dahil) ve yanit veren model yazar. Test uretimi bunlarin disinda 1 istem (derleme
-hatasi olursa 2) gonderir; hedef siniflarin ilgili kaynak parcalari ve mevcut testleri gider.
+hatasi olursa 2) gonderir; hedef siniflarin ilgili kaynak parcalari ve ilgili mevcut testleri gider.
 
 ### Yerel model (Ollama)
 

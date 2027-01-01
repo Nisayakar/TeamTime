@@ -3,8 +3,8 @@ package com.teamtime.ajan.uretim;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Uretilen testleri derleyip calistiran yalitilmis ortam. Gercegi {@link UretilenTestCalistirici} (Docker);
@@ -13,7 +13,9 @@ import java.util.List;
 public interface TestKutusu {
 
     enum Sonuc {
-        GECTI("gecti"), KALDI("kaldi"), AJAN_HATA("AJAN-HATA"), ATLANDI("atlandi");
+        GECTI("gecti"), KALDI("kaldi"), AJAN_HATA("AJAN-HATA"), ATLANDI("atlandi"),
+        /** Iki kosuda sonucu degisti ya da ikinci kosuda dogrulanamadi. */
+        KARARSIZ("kararsiz");
 
         private final String ad;
 
@@ -32,15 +34,14 @@ public interface TestKutusu {
 
     /**
      * @param derlendi        false ise testler calismamistir, {@code derlemeCiktisi} javac ciktisidir
-     * @param kapsamDosyasi   JaCoCo exec dosyasi; uretilemediyse null
+     * @param kapsam          tam test sinifi adi -> o sinifin JaCoCo exec dosyasi (her sinif ayri JVM)
      * @param hata            derleme disindaki sorun (zaman asimi, Docker yok...); yoksa null
      */
-    record Kosu(boolean derlendi, String derlemeCiktisi, List<TestSonucu> testler, Path kapsamDosyasi, String hata) {
+    record Kosu(boolean derlendi, String derlemeCiktisi, List<TestSonucu> testler, Map<String, Path> kapsam, String hata) {
     }
 
     /**
-     * @param testKlasoru   yalnizca uretilen test kaynaklarini tasiyan klasor
-     * @param haricTestler  "tam.SinifAdi#metot": calistirilmayacak testler
+     * @param testKlasoru yalnizca uretilen test kaynaklarini tasiyan klasor
      */
-    Kosu calistir(Path testKlasoru, Collection<String> haricTestler, Duration sure) throws IOException;
+    Kosu calistir(Path testKlasoru, Duration sure) throws IOException;
 }

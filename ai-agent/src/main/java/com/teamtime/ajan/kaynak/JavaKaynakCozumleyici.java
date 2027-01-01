@@ -9,6 +9,7 @@ import javax.tools.*;
 import java.io.IOException;
 import java.net.URI;
 import java.util.*;
+import java.util.function.Predicate;
 
 /** JDK'nin derleyici agaci ile Java kaynagini ayristirir (derleme yapmaz, bagimlilik istemez). */
 public final class JavaKaynakCozumleyici {
@@ -68,6 +69,150 @@ public final class JavaKaynakCozumleyici {
     private static String gorunenAd(ModifiersTree degistiriciler) {
         return degistiriciler.getAnnotations().stream().filter(a -> anotasyonAdi(a).equals("DisplayName"))
                 .flatMap(a -> argumanlar(a, "value").stream()).findFirst().orElse("");
+    }
+
+    /**
+     * @param sinif dosya icindeki sinif adi; ic siniflar '$' ile ayrilir
+     * @param bas   metodun (anotasyonlariyla) ilk karakteri
+     */
+    public record Aralik(String sinif, String ad, boolean test, int bas, int son) {
+        public String kimlik() {
+            return sinif + "#" + ad;
+        }
+    }
+
+    /** Kaynaktaki butun metotlarin yerleri (ic siniflar dahil), kaynak sirasiyla. */
+    public List<Aralik> metotAraliklari(String icerik) {
+        Birim birim = ayristir(icerik);
+        List<Aralik> sonuc = new ArrayList<>();
+        for (Tree tip : birim.agac().getTypeDecls()) {
+            if (tip instanceof ClassTree sinif) {
+                araliklar(birim, sinif.getSimpleName().toString(), sinif, sonuc);
+            }
+        }
+        return sonuc;
+    }
+
+    private static void araliklar(Birim birim, String sinifAdi, ClassTree sinif, List<Aralik> sonuc) {
+        for (Tree uye : sinif.getMembers()) {
+            if (uye instanceof ClassTree ic) {
+                araliklar(birim, sinifAdi + "$" + ic.getSimpleName(), ic, sonuc);
+            } else if (uye instanceof MethodTree m) {
+                long bas = birim.konumlar().getStartPosition(birim.agac(), m);
+                long son = birim.konumlar().getEndPosition(birim.agac(), m);
+                if (bas >= 0 && son >= 0) {
+                    sonuc.add(new Aralik(sinifAdi, m.getName().toString(), testMi(m), (int) bas, (int) son));
+                }
+            }
+        }
+    }
+
+    private static boolean testMi(MethodTree m) {
+        return anotasyonVar(m.getModifiers(), "Test") || anotasyonVar(m.getModifiers(), "ParameterizedTest")
+                || anotasyonVar(m.getModifiers(), "RepeatedTest");
+    }
+
+    /** Verilen metotlari (kimlik: "Sinif#ad") kaynaktan siler. */
+    public String metotlariCikar(String icerik, Set<String> kimlikler) {
+        StringBuilder s = new StringBuilder(icerik);
+        List<Aralik> silinecek = metotAraliklari(icerik).stream().filter(a -> kimlikler.contains(a.kimlik())).toList();
+        for (int i = silinecek.size() - 1; i >= 0; i--) {
+            int bas = silinecek.get(i).bas();
+            while (bas > 0 && (s.charAt(bas - 1) == ' ' || s.charAt(bas - 1) == '\t')) {
+                bas--;
+            }
+            int son = silinecek.get(i).son();
+            while (son < s.length() && (s.charAt(son) == '\r' || s.charAt(son) == '\n')) {
+                son++;
+            }
+            s.delete(bas, son);
+        }
+        return s.toString();
+    }
+
+    /**
+     * Bir tipin kisa gorunumu: paket, bildirim, alanlar ve metot imzalari. Anotasyonlar, yorumlar, importlar ve
+     * govdeler yoktur; basit get/set metotlari tek satirda toplanir.
+     *
+     * @param metotAlinsin hangi metotlarin imzasi yazilsin (kurucular her zaman yazilir)
+     */
+    public String tipOzeti(String icerik, Predicate<String> metotAlinsin) {
+        Birim birim = ayristir(icerik);
+        StringBuilder s = new StringBuilder();
+        if (birim.agac().getPackageName() != null) {
+            s.append("package ").append(birim.agac().getPackageName()).append(";\n");
+        }
+        for (Tree tip : birim.agac().getTypeDecls()) {
+            if (tip instanceof ClassTree sinif) {
+                ozetle(s, sinif, metotAlinsin, "");
+            }
+        }
+        return s.toString();
+    }
+
+    private static void ozetle(StringBuilder s, ClassTree sinif, Predicate<String> metotAlinsin, String girinti) {
+        String ad = sinif.getSimpleName().toString();
+        String tur = switch (sinif.getKind()) {
+            case INTERFACE -> "interface";
+            case ENUM -> "enum";
+            case RECORD -> "record";
+            default -> "class";
+        };
+        s.append(girinti).append(degistirici(sinif.getModifiers())).append(tur).append(' ').append(ad);
+        if (sinif.getExtendsClause() != null) {
+            s.append(" extends ").append(sinif.getExtendsClause());
+        }
+        if (!sinif.getImplementsClause().isEmpty()) {
+            s.append(tur.equals("interface") ? " extends " : " implements ").append(birlestir(sinif.getImplementsClause()));
+        }
+        s.append(" {\n");
+        String ic = girinti + "  ";
+        List<String> sabitler = new ArrayList<>();
+        List<String> alanlar = new ArrayList<>();
+        List<String> erisimciler = new ArrayList<>();
+        StringBuilder uyeler = new StringBuilder();
+        for (Tree uye : sinif.getMembers()) {
+            if (uye instanceof VariableTree v) {
+                if (tur.equals("enum") && String.valueOf(v.getType()).equals(ad)) {
+                    sabitler.add(v.getName().toString());
+                } else {
+                    alanlar.add(v.getType() + " " + v.getName());
+                }
+            } else if (uye instanceof MethodTree m) {
+                boolean kurucu = m.getName().contentEquals("<init>");
+                String parametreler = m.getParameters().stream().map(p -> p.getType() + " " + p.getName())
+                        .collect(java.util.stream.Collectors.joining(", "));
+                if (basitErisimciMi(m)) {
+                    erisimciler.add(m.getName().toString());
+                } else if (kurucu || metotAlinsin.test(m.getName().toString())) {
+                    uyeler.append(ic).append(degistirici(m.getModifiers()))
+                            .append(kurucu ? ad : m.getReturnType() + " " + m.getName())
+                            .append('(').append(parametreler).append(");\n");
+                }
+            } else if (uye instanceof ClassTree icSinif) {
+                ozetle(uyeler, icSinif, metotAlinsin, ic);
+            }
+        }
+        if (!sabitler.isEmpty()) {
+            s.append(ic).append(String.join(", ", sabitler)).append(";\n");
+        }
+        if (!alanlar.isEmpty()) {
+            s.append(ic).append(String.join("; ", alanlar)).append(";\n");
+        }
+        s.append(uyeler);
+        if (!erisimciler.isEmpty()) {
+            s.append(ic).append("// get/set: ").append(String.join(", ", erisimciler)).append('\n');
+        }
+        s.append(girinti).append("}\n");
+    }
+
+    private static String degistirici(ModifiersTree m) {
+        String s = m.getFlags().stream().map(Object::toString).collect(java.util.stream.Collectors.joining(" "));
+        return s.isEmpty() ? "" : s + " ";
+    }
+
+    private static String birlestir(List<? extends Tree> agaclar) {
+        return agaclar.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
     }
 
     /** Controller kaynagindaki uc noktalar ve istek parametreleri. */

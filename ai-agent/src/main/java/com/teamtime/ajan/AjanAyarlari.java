@@ -9,7 +9,7 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
                            Path onceki, Path cikti, List<String> notlar, Path sinifYolu, boolean ekranaYaz) {
 
     public enum Mod {
-        KAPSAM, GEREKSINIM_URET, KESIF, HATA_ANALIZI, TEST_URET
+        KAPSAM, GEREKSINIM_URET, KESIF, HATA_ANALIZI, TEST_URET, ONAYLA, PR_HAZIRLA
     }
 
     public static final String KULLANIM = """
@@ -34,6 +34,8 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
               --test-uret           LLM ile eksik testleri uretir, yalitilmis konteynerde calistirir (Docker gerekir)
                 --sinif-yolu <dosya>  backend test sinif yolu (varsayilan ai-agent/target/uretim-sinif-yolu.txt)
                 --ekrana-yaz          uretilen test dosyalarini konsola da yazar
+              --onayla              son uretimin aday testlerini tek tek gosterip onaylananlari test paketine kopyalar
+              --pr-hazirla          butun adaylari kopyalar ve PR aciklamasini yazar (Actions PR isi)
             """;
 
     public static AjanAyarlari oku(String[] argumanlar) {
@@ -62,6 +64,8 @@ public record AjanAyarlari(Mod mod, String apiAdresi, String mailpitAdresi, List
                 case "--kesif" -> mod = Mod.KESIF;
                 case "--hata-analizi" -> mod = Mod.HATA_ANALIZI;
                 case "--test-uret" -> mod = Mod.TEST_URET;
+                case "--onayla" -> mod = Mod.ONAYLA;
+                case "--pr-hazirla" -> mod = Mod.PR_HAZIRLA;
                 case "--sinif-yolu" -> sinifYolu = Path.of(deger(i, a));
                 case "--ekrana-yaz" -> ekranaYaz = true;
                 case "--api-url" -> apiAdresi = deger(i, a);

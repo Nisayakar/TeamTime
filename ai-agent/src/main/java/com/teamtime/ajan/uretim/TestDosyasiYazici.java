@@ -40,8 +40,9 @@ public final class TestDosyasiYazici {
         return klasor;
     }
 
-    /** Onceki kosunun dosyalari kalmasin. Yalnizca ajanin kendi klasoru silinir. */
+    /** Onceki kosunun dosyalari kalmasin. Yalnizca ajanin kendi klasorleri silinir. */
     public void temizle() throws IOException {
+        UretilenTestCalistirici.sil(klasor.resolveSibling("uretim-adaylari"));
         UretilenTestCalistirici.sil(klasor);
         Files.createDirectories(klasor);
     }

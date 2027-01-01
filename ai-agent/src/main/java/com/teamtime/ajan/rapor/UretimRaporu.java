@@ -81,8 +81,18 @@ public final class UretimRaporu {
         b.add(new Bolum("Uretim: test sonuclari", "",
                 List.of("Test", "Sonuc", "Mesaj"),
                 s.testler().stream().map(t -> List.of(ad(t), t.sonuc().ad(), t.mesaj())).toList()));
-        b.add(artis("Uretim: hedef metotlarda kapsam artisi (yalnizca gecen testler)", "Metot", s.hedefKapsami()));
+        b.add(artis("Uretim: hedef metotlarda kapsam artisi (iki kosuda da gecen testler)", "Metot", s.hedefKapsami()));
         b.add(artis("Uretim: service + security toplaminda artis", "Olcum", s.toplamKapsam()));
+        b.add(new Bolum("Uretim: kararsiz testler (elendi)",
+                "Ilk kosuda gecip ikinci kosuda ayni sonucu vermeyenler; kapsam olcumune ve onaya girmez.",
+                List.of("Test", "Neden"),
+                s.testler().stream().filter(t -> t.sonuc() == TestKutusu.Sonuc.KARARSIZ)
+                        .map(t -> List.of(ad(t), t.mesaj())).toList()));
+        b.add(new Bolum("Uretim: insan onayina uygun dosyalar",
+                "Testleri iki kosuda da gecen ve kapsami artiran dosyalar (yerelde: bash ai-agent/run.sh onayla).",
+                List.of("Dosya", "Testler", "Dal once", "Dal sonra", "Komut once", "Komut sonra"),
+                s.adaylar().stream().map(a -> List.of(a.yol(), String.join(", ", a.testler()), a.artis().dalOnce(),
+                        a.artis().dalSonra(), a.artis().komutOnce(), a.artis().komutSonra())).toList()));
         List<List<String>> uyarilar = s.testler().stream()
                 .filter(t -> t.sonuc() == TestKutusu.Sonuc.KALDI || t.sonuc() == TestKutusu.Sonuc.AJAN_HATA)
                 .map(t -> List.of("UYARI", ad(t), t.sonuc() == TestKutusu.Sonuc.KALDI

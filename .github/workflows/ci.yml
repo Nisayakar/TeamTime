@@ -623,6 +623,10 @@ jobs:
       contents: read
       actions: read       # son başarılı koşunun ozet.json'unu indirmek için
 
+    outputs:
+      # "true": iki koşuda da geçip kapsamı artıran üretilmiş test var
+      aday: ${{ steps.aday.outputs.var }}
+
     steps:
       - name: Kodu indir
         uses: actions/checkout@v5
@@ -689,12 +693,33 @@ jobs:
         run: bash ai-agent/ci.sh karar
 
       # LLM eksik testleri yazar; testler ağsız ayrı bir konteynerde çalışır. Sonuç karara girmez.
+      # Yalnızca main'e push'ta: her pull_request koşusu LLM kotasını harcamasın.
       - name: "AI Agent Test 3/3: LLM ile test üretimi"
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         continue-on-error: true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: bash ai-agent/ci.sh uret
+
+      - name: Test üretimi atlandı notu
+        if: ${{ !cancelled() && (github.event_name != 'push' || github.ref != 'refs/heads/main') }}
+        run: |
+          not="LLM ile test üretimi atlandı: yalnızca main'e push'ta çalışır (LLM kotası)."
+          echo "::notice::$not"
+          { echo "## LLM ile test uretimi"; echo; echo "$not"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Onaya uygun test var mı
+        id: aday
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f ai-agent/target/uretim-adaylari/aday.json ]; then echo "var=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Onaya uygun testleri kaydet
+        if: ${{ !cancelled() && steps.aday.outputs.var == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-agent-test-adaylari
+          path: ai-agent/target/uretim-adaylari/
 
       - name: Keşif sonucunu karara kat
         if: ${{ !cancelled() && needs.e2e-test.outputs.kesif != 'success' }}
@@ -730,6 +755,50 @@ jobs:
           name: ai-agent-uretilen-testler
           path: ai-agent/target/uretilen-testler/
           if-no-files-found: ignore
+
+  # İnsan onayı: üretilen testler sabit bir dala konur ve main'e PR açılır. Ajan main'e hiçbir zaman kendisi
+  # yazmaz. Yazma izni yalnızca bu iştedir ve üretilen kod burada derlenmez ya da çalıştırılmaz.
+  test-onerisi-pr:
+    name: Test Önerisi PR
+    needs: ai-agent-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ai-agent-test.outputs.aday == 'true'
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: test-onerisi-pr      # aynı dala iki koşu birden yazmasın
+      cancel-in-progress: false
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0            # dalda elle yapılmış commit olup olmadığına bakılır
+          persist-credentials: false
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: ai-agent/pom.xml
+
+      - name: Onaya uygun testleri indir
+        uses: actions/download-artifact@v8
+        with:
+          name: ai-agent-test-adaylari
+          path: ai-agent/target/uretim-adaylari
+
+      - name: Dalı güncelle ve PR aç
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          bash ai-agent/ci.sh pr
 
   # Asıl deploy Jenkins'tedir (Actions bu makineye erişemez). Burada yalnızca, main'de tüm işler
   # geçince imajlar GitHub Container Registry'ye commit SHA'sıyla yayınlanır. Ek secret gerekmez.

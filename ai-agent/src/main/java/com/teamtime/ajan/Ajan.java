@@ -64,6 +64,8 @@ public final class Ajan {
                 case KESIF -> ajan.kesif();
                 case HATA_ANALIZI -> ajan.hataAnalizi();
                 case TEST_URET -> ajan.testUret();
+                case ONAYLA -> ajan.onayla();
+                case PR_HAZIRLA -> new Onay(ayar.kok()).prHazirla(System.out);
             });
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage() + "\n" + AjanAyarlari.KULLANIM);
@@ -332,10 +334,18 @@ public final class Ajan {
         return 0;
     }
 
+    int onayla() throws IOException {
+        new Onay(ayar.kok()).sor(new java.io.BufferedReader(
+                new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8)), System.out);
+        return 0;
+    }
+
     /** LLM ile test uretimi. Sonuc yalnizca raporlanir: cikis kodu her zaman 0. */
     int testUret() throws IOException {
         Gizlilik gizlilik = Gizlilik.topla(ortam, ayar.kok());
-        LlmZinciri llm = new LlmZinciri(saglayicilar(java.time.Duration.ofSeconds(90)));
+        SureButcesi butce = new SureButcesi(java.time.Duration.ofSeconds(sayi("URETIM_SURESI", 600)));
+        java.time.Duration istekSuresi = java.time.Duration.ofSeconds(sayi("URETIM_LLM_SURESI", 150));
+        LlmZinciri llm = new LlmZinciri(saglayicilar(() -> butce.istek(istekSuresi)));
         TestKutusu kutu = new UretilenTestCalistirici(ayar.kok(), ayar.sinifYolu(),
                 dolu("URETIM_IMAJI", UretilenTestCalistirici.VARSAYILAN_IMAJ),
                 dolu("URETIM_KIMLIK", "yerel-" + ProcessHandle.current().pid()));
@@ -343,16 +353,17 @@ public final class Ajan {
         if (ayar.llmKapali()) {
             new TestDosyasiYazici(ayar.kok()).temizle();
             s = new UretimSonucu("LLM yok (GEMINI_API_KEY ve OLLAMA_URL verilmemis ya da --llm-yok)", List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), 0);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), 0, List.of());
         } else {
             try {
                 s = new TestUretici(ayar.kok(), llm, kutu, KapsamOlcer.jacocoCli(ayar.kok()), gizlilik,
-                        sayi("URETIM_HEDEF", 5), java.time.Duration.ofSeconds(sayi("URETIM_SURESI", 180)))
+                        sayi("URETIM_HEDEF", 3), butce)
                         .uret(kaynakMetotlari());
             } catch (IOException e) {
                 // Rapor yine yazilsin: adimin neden sonuc vermedigi gorunsun
                 s = new UretimSonucu("adim tamamlanamadi: " + gizlilik.maskele(e.getMessage()), List.of(),
-                        List.of(), List.of(), List.of(), List.of(), llm.kullanilan(), llm.notlar(), 0);
+                        List.of(), List.of(), List.of(), List.of(), llm.kullanilan(), llm.notlar(), 0,
+                        List.of());
             }
         }
         UretimRaporu.yaz(ayar.cikti(), s, tasima.ozet());
@@ -543,6 +554,10 @@ public final class Ajan {
     private static final java.time.Duration UZUN_ISTEK = java.time.Duration.ofMinutes(4);
 
     private List<LlmSaglayici> saglayicilar(java.time.Duration zamanAsimi) {
+        return saglayicilar(() -> zamanAsimi);
+    }
+
+    private List<LlmSaglayici> saglayicilar(java.util.function.Supplier<java.time.Duration> zamanAsimi) {
         if (ayar.llmKapali()) {
             return List.of();
         }
