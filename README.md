@@ -282,6 +282,29 @@ Mailpit, Jenkins, ngrok ve volume'lar olduğu gibi kalır.
 
 Elle `docker compose up -d --build` ile derlenen sürüm `yerel` görünür.
 
+## Veritabanı şeması (Flyway)
+
+Şemayı yalnızca Flyway değiştirir (`backend/src/main/resources/db/migration`). Hibernate `ddl-auto=validate`
+ile çalışır: entity'ler şemayla uyuşmazsa uygulama açılmaz.
+
+- **Boş veritabanı:** açılışta `V1__baslangic_semasi.sql` ve sonraki migration'lar uygulanır.
+- **Flyway öncesinden kalan veritabanı:** ilk açılışta sürüm 1 olarak işaretlenir (baseline), V1 çalışmaz ve
+  veriye dokunulmaz. Eski sürümün son hâliyle en az bir kez açılmamış, geride kalmış bir veritabanı `validate`'ten
+  geçmez.
+- **Yeni değişiklik:** `V2__aciklama.sql`, `V3__...` eklenir; yayımlanmış bir dosya değiştirilmez. Yeni bir enum
+  değeri eklenirken ilgili `CHECK` kısıtı da migration ile güncellenir.
+- **Test veritabanı:** testler şemayı Flyway ile kurar. Yerelde `teamtime_test` eski bir şemada kalmışsa silip
+  boş olarak yeniden oluşturun.
+
+**Kural: migration'lar yalnızca geriye uyumlu genişletme yapar.** Deploy başarısız olursa `deploy.sh` önceki
+imaja döner ve o imaj yeni şemada çalışmak zorundadır (`spring.flyway.ignore-migration-patterns=*:future`).
+
+- Tablo ve kolon eklenir. Yeni kolon boş bırakılabilir (`NULL`) ya da `DEFAULT` değerlidir; yoksa eski sürümün
+  eklemeleri başarısız olur.
+- Silme ve yeniden adlandırma iki aşamada yapılır: önce yeni yapı eklenir ve kod ona geçirilir; eskisi, ona dönen
+  bir sürüm kalmadıktan sonraki bir deploy'da kaldırılır.
+- Tip daraltma ve yeni `NOT NULL` / `UNIQUE` kısıtı da aynı şekilde aşamalıdır.
+
 ## Güvenlik
 
 ### Gizli değerler
@@ -348,8 +371,8 @@ Smoke test senaryosundan sonra değişikliği geri alın.
 
 - Jenkins `docker.sock`'a erişir; bu ana makinede root yetkisine eşdeğerdir. Pipeline'ı değiştirebilen (`main`'e
   push edebilen) kişiler güvenilir olmalıdır. Jenkins yalnızca `127.0.0.1`'e bağlıdır.
-- Rollback yalnızca imajları geri alır. Şema `ddl-auto=update` ile güncellenir, sürümlü migration yoktur; sütun
-  silen ya da anlam değiştiren bir değişiklik geri alınamaz.
+- Rollback yalnızca imajları geri alır, şemayı geri almaz. Bu yüzden migration'lar geriye uyumlu olmalıdır
+  (bkz. [Veritabanı şeması](#veritabanı-şeması-flyway)).
 - Deploy sırasında kısa kesinti olur.
 - Yerel kurulum HTTP'dir. E-postalar gerçek adreslere gitmez, Mailpit'e düşer.
 - Oturum token'ı tarayıcıda `localStorage`'da tutulur.

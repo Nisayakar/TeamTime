@@ -123,13 +123,13 @@ pipeline {
                 // Unit aşamasının raporları tekrar sayılmasın
                 sh 'rm -rf backend/target/surefire-reports backend/target/site/jacoco backend/target/jacoco.exec'
 
-                // Uygulama veritabanından ayrı test veritabanı (yoksa oluşturulur)
+                // Uygulama veritabanından ayrı test veritabanı; her build'de boş olarak yeniden oluşturulur,
+                // şemayı testler Flyway ile kurar (önceki build'in şeması ve geçmişi taşınmaz)
                 sh '''
                     set +x   # şifre build loguna yazılmasın
                     export PGPASSWORD="$TEST_DB_PASSWORD"
-                    if ! psql -h db -U "$TEST_DB_USERNAME" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$TEST_DB_NAME'" | grep -q 1; then
-                        createdb -h db -U "$TEST_DB_USERNAME" "$TEST_DB_NAME"
-                    fi
+                    dropdb -h db -U "$TEST_DB_USERNAME" --if-exists --force "$TEST_DB_NAME"
+                    createdb -h db -U "$TEST_DB_USERNAME" "$TEST_DB_NAME"
                 '''
 
                 // Testler DB_URL, DB_USERNAME, DB_PASSWORD değişkenlerini okur (GitHub Actions ile aynı)

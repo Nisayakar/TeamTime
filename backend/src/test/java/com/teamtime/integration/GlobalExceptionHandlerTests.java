@@ -38,7 +38,6 @@ import com.teamtime.service.VerificationCodeGenerator;
 @AutoConfigureMockMvc
 @Import(GlobalExceptionHandlerTests.TestExceptionController.class)
 @TestPropertySource(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "jwt.secret=test-jwt-secret-with-at-least-32-characters",
         "verification.code.secret=test-secret",

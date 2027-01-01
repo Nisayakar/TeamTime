@@ -4,7 +4,7 @@ import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Testler şemayı silip yeniden kurar ve tabloları boşaltır. application.properties,
+ * Testler şemayı Flyway ile kurar ve tabloları boşaltır. application.properties,
  * backend/.env dosyasını da okuduğu için DB_URL geliştirme veritabanını gösterebilir.
  * Bu sınıf, adı "_test" ile bitmeyen bir veritabanında context açılmasını, veritabanına
  * bağlanılmadan önce engeller. META-INF/spring.factories ile tüm test context'lerine uygulanır.

@@ -13,7 +13,8 @@
 #                                      Commit yapmaz.
 # Ornek: ./run.sh --karsilastir origin/main --kati --kurallar K2,K4
 # Integration testleri icin DB_URL verilmezse docker compose'daki "db" servisinde ayri bir
-# teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz).
+# teamtime_agent_test veritabani kullanilir (Jenkins'in teamtime_test'i ile cakismaz); her kosuda bos olarak
+# yeniden olusturulur ve semasini testler Flyway ile kurar.
 set -euo pipefail
 AJAN_KLASORU="$(cd "$(dirname "$0")" && pwd)"
 KOK="$(dirname "$AJAN_KLASORU")"
@@ -72,8 +73,7 @@ backend_kapsami() {
   if [ -z "$url" ]; then
     local vt=teamtime_agent_test
     if (cd "$KOK" && docker compose exec -T db sh -c \
-          "psql -U \"\$POSTGRES_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='$vt'\" | grep -q 1 \
-           || createdb -U \"\$POSTGRES_USER\" $vt") > "$LOG/db.log" 2>&1; then
+          "dropdb -U \"\$POSTGRES_USER\" --if-exists --force $vt && createdb -U \"\$POSTGRES_USER\" $vt") > "$LOG/db.log" 2>&1; then
       url="jdbc:postgresql://127.0.0.1:5433/$vt"   # "localhost" once ::1 dener, her baglanti gecikir
     else
       echo "UYARI: veritabani hazirlanamadi (docker compose up -d db); integration testleri atlandi."

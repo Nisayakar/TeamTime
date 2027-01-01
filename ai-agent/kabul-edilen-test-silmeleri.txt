@@ -4,3 +4,4 @@
 # Satir yalnizca o turda gercekten silinen bir testle eslesirse gecerlidir; eslesmeyen satir uyari verir.
 # Silme ana dala gecip basarili bir build olusunca satir artik eslesmez; silinebilir.
 # Gerekce yalnizca K4'u kapatir: silme kapsami dusuruyorsa K3 ve K5 yine uygulanir.
+backend/src/test/java/com/teamtime/integration/MailOutboxTests#migrationTabloyuKurar | DatabaseMigrationRunner kaldirildi; semayi artik Flyway kuruyor. Yerine FlywayMigrationTests (bos veritabaninda V1 + validate, baseline, sema uyusmazligi)

@@ -33,7 +33,9 @@ public class DatabaseCleanupExtension implements BeforeAllCallback {
 
             List<String> tables = new ArrayList<>();
             try (ResultSet result = statement.executeQuery(
-                    "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = current_schema()")) {
+                    "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = current_schema() "
+                            // Şema geçmişi veri değildir: boşaltılırsa Flyway V1'i yeniden uygulamaya kalkar
+                            + "AND tablename <> 'flyway_schema_history'")) {
                 while (result.next()) {
                     tables.add(result.getString(1));
                 }

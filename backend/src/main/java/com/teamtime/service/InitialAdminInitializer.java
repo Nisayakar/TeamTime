@@ -20,7 +20,7 @@ import com.teamtime.repository.UserRepository;
  * Şifre ve e-posta loglara yazılmaz.
  */
 @Component
-@Order(2) // DatabaseMigrationRunner'dan (Order 1) sonra
+@Order(2)
 public class InitialAdminInitializer implements CommandLineRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InitialAdminInitializer.class);
