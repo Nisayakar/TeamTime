@@ -7,58 +7,41 @@ import TeamDetails from "./TeamDetails";
 import Teams from "./Teams";
 
 describe("team role permissions", () => {
-    it.skip("allows an owner to edit/delete teams, add admins or members, and remove non-owners", async () => {
+    it("allows an owner to edit/delete teams, add admins or members, and remove non-owners", async () => {
         const user = userEvent.setup();
         setAuthenticatedUser(1);
         const fetchMock = teamFetchMock("OWNER");
         vi.stubGlobal("fetch", fetchMock);
 
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams" element={<Teams />} />
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams"] } }
-        );
+        renderWithProviders(<Teams />);
 
         expect(await screen.findByRole("button", { name: "Düzenle" })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Sil" })).toBeInTheDocument();
 
         cleanup();
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        renderTeamDetails();
 
         expect(await screen.findByRole("heading", { name: "Yeni Üye Ekle" })).toBeInTheDocument();
-        expect(screen.getByRole("option", { name: "Üye" })).toBeInTheDocument();
-        expect(screen.getByRole("option", { name: "Yönetici" })).toBeInTheDocument();
-        expect(screen.getAllByRole("button", { name: "Çıkar" })).toHaveLength(2);
-        expect(screen.getAllByRole("button", { name: "Sahipliği Devret" })).toHaveLength(2);
-        expect(screen.queryByText(/Kullanıcı Id/i)).not.toBeInTheDocument();
-        expect(screen.getByText("ayse@example.com")).toBeInTheDocument();
-        expect(screen.getByText("Sahip")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Takımı Sil" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Takımdan Ayrıl" })).toBeInTheDocument();
+        // Sahip kendisi dışındaki herkesi çıkarır; devir yalnızca bir yöneticiye yapılabilir
+        expect(memberButtons("Ayşe Owner")).toEqual([]);
+        expect(memberButtons("Mehmet Admin")).toEqual(["Çıkar", "Üyeye Düşür", "Sahipliği Devret"]);
+        expect(memberButtons("Can Member")).toEqual(["Çıkar", "Yönetici Yap"]);
+        expect(screen.getByText("@canmember")).toBeInTheDocument();
+        expect(screen.getByText("Rolünüz: Sahip")).toBeInTheDocument();
         expect(screen.getByText("Siz")).toBeInTheDocument();
 
-        await user.type(screen.getByLabelText("Kullanıcı Ara"), "zeynep");
-        await user.click(await screen.findByRole("button", { name: "Zeynep Admin" }));
-        await user.selectOptions(screen.getByLabelText("Rol"), "ADMIN");
-        await user.click(screen.getByRole("button", { name: "Üye Ekle" }));
+        await inviteZeynep(user);
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-            expect.stringContaining("/teams/1/members"),
-            expect.objectContaining({
-                method: "POST",
-                body: JSON.stringify({ userId: 9, role: "ADMIN" })
-            })
+            expect.stringContaining("/team-invitations/team/1"),
+            expect.objectContaining({ method: "POST", body: JSON.stringify({ invitedUserId: 9 }) })
         ));
-        expect(await screen.findByText("zeynep@example.com")).toBeInTheDocument();
-        expect(screen.queryByText("E-posta bilgisi yok")).not.toBeInTheDocument();
+        expect(await screen.findByText("Takım daveti gönderildi.")).toBeInTheDocument();
     });
 
-    it.skip("allows an admin to edit teams, add/remove members only, and hides delete", async () => {
+    it("allows an admin to edit teams, add/remove members only, and hides delete", async () => {
         const user = userEvent.setup();
         setAuthenticatedUser(2);
         const fetchMock = teamFetchMock("ADMIN");
@@ -70,149 +53,157 @@ describe("team role permissions", () => {
         expect(screen.queryByRole("button", { name: "Sil" })).not.toBeInTheDocument();
 
         cleanup();
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        renderTeamDetails();
 
         expect(await screen.findByRole("heading", { name: "Yeni Üye Ekle" })).toBeInTheDocument();
-        expect(screen.getByRole("option", { name: "Üye" })).toBeInTheDocument();
-        expect(screen.queryByRole("option", { name: "Yönetici" })).not.toBeInTheDocument();
-        expect(screen.getAllByRole("button", { name: "Çıkar" })).toHaveLength(1);
-        expect(screen.queryByRole("button", { name: "Sahipliği Devret" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Takımı Sil" })).not.toBeInTheDocument();
+        expect(memberButtons("Ayşe Owner")).toEqual([]);
+        expect(memberButtons("Mehmet Admin")).toEqual([]);
+        expect(memberButtons("Can Member")).toEqual(["Çıkar"]);
         expect(screen.getByRole("button", { name: "Takımdan Ayrıl" })).toBeInTheDocument();
 
-        await user.type(screen.getByLabelText("Kullanıcı Ara"), "zeynep");
-        await user.click(await screen.findByRole("button", { name: "Zeynep Admin" }));
-        await user.click(screen.getByRole("button", { name: "Üye Ekle" }));
+        await inviteZeynep(user);
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-            expect.stringContaining("/teams/1/members"),
-            expect.objectContaining({
-                method: "POST",
-                body: JSON.stringify({ userId: 9, role: "MEMBER" })
-            })
+            expect.stringContaining("/team-invitations/team/1"),
+            expect.objectContaining({ method: "POST", body: JSON.stringify({ invitedUserId: 9 }) })
         ));
     });
 
-    it.skip("hides team mutation controls from members", async () => {
+    it("hides team mutation controls from members", async () => {
         setAuthenticatedUser(3);
-        vi.stubGlobal("fetch", teamFetchMock("MEMBER"));
+        const fetchMock = teamFetchMock("MEMBER");
+        vi.stubGlobal("fetch", fetchMock);
 
         renderWithProviders(<Teams />);
 
-        await screen.findByText("Platform");
+        await screen.findByText("Üye");
         expect(screen.queryByRole("button", { name: "Düzenle" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Sil" })).not.toBeInTheDocument();
 
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        cleanup();
+        renderTeamDetails();
 
-        await screen.findByText("Ayşe Owner");
+        expect(await screen.findByRole("button", { name: "Takımdan Ayrıl" })).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Yeni Üye Ekle" })).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Çıkar" })).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Sahipliği Devret" })).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Takımdan Ayrıl" })).toBeInTheDocument();
-        expect(screen.getByText("can@example.com")).toBeInTheDocument();
-        expect(screen.queryByText(/Kullanıcı Id/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Bekleyen Davetler" })).not.toBeInTheDocument();
+        for (const name of ["Takımı Sil", "Çıkar", "Yönetici Yap", "Üyeye Düşür", "Sahipliği Devret"]) {
+            expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+        }
+        expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/team-invitations"))).toBe(false);
     });
 
-    it.skip("opens transfer confirmation and updates roles locally after owner transfer", async () => {
+    it("opens transfer confirmation and updates roles locally after owner transfer", async () => {
         const user = userEvent.setup();
         setAuthenticatedUser(1);
         const fetchMock = teamFetchMock("OWNER");
         vi.stubGlobal("fetch", fetchMock);
 
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        renderTeamDetails();
 
-        await screen.findByText("Ayşe Owner");
-        await user.click(screen.getAllByRole("button", { name: "Sahipliği Devret" })[1]);
+        await screen.findByRole("button", { name: "Takımı Sil" });
+        await user.click(screen.getByRole("button", { name: "Sahipliği Devret" }));
 
-        expect(screen.getByRole("dialog", { name: "Takım sahipliğini devret" })).toBeInTheDocument();
-        expect(screen.getByText("Takım sahipliğini Can Member kullanıcısına devretmek istediğinizden emin misiniz? Devretme sonrası rolünüz Yönetici olacaktır.")).toBeInTheDocument();
-
-        await user.click(within(screen.getByRole("dialog", { name: "Takım sahipliğini devret" })).getByRole("button", { name: "Sahipliği Devret" }));
+        const dialog = screen.getByRole("dialog", { name: "Sahipliği Devret" });
+        expect(dialog).toHaveTextContent("Takım sahipliğini @mehmetadmin kullanıcısına devretmek istediğinize emin misiniz?");
+        await user.click(within(dialog).getByRole("button", { name: "Devret" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-            expect.stringContaining("/teams/1/members/3/owner"),
+            expect.stringContaining("/teams/1/members/2/owner"),
             expect.objectContaining({ method: "PUT" })
         ));
-        expect(await screen.findByText("Takım sahipliği devredildi.")).toBeInTheDocument();
-        expect(screen.getByText("Can Member").closest(".team-member-card")).toHaveTextContent("Sahip");
-        expect(screen.getByText("Ayşe Owner").closest(".team-member-card")).toHaveTextContent("Yönetici");
+        expect(await screen.findByText("Takım sahipliği başarıyla devredildi.")).toBeInTheDocument();
+        expect(memberCard("Mehmet Admin")).toHaveTextContent("Sahip");
+        expect(memberCard("Ayşe Owner")).toHaveTextContent("Yönetici");
+        // Eski sahip artık yönetici: silme ve rol değiştirme kontrolleri kalkar
+        expect(screen.queryByRole("button", { name: "Takımı Sil" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Sahipliği Devret" })).not.toBeInTheDocument();
     });
 
-    it.skip("lets members leave and navigates to teams", async () => {
+    it("lets members leave and navigates to teams", () => leaveAndExpectTeamList("MEMBER", 3));
+
+    it("lets admins leave and navigates to teams", () => leaveAndExpectTeamList("ADMIN", 2));
+
+    async function leaveAndExpectTeamList(role: "ADMIN" | "MEMBER", userId: number) {
         const user = userEvent.setup();
-        setAuthenticatedUser(3);
-        const fetchMock = teamFetchMock("MEMBER");
+        setAuthenticatedUser(userId);
+        const fetchMock = teamFetchMock(role);
         vi.stubGlobal("fetch", fetchMock);
 
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams" element={<h1>Takımlarım</h1>} />
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        renderTeamDetails();
 
-        await screen.findByText("Can Member");
-        await user.click(screen.getByRole("button", { name: "Takımdan Ayrıl" }));
-        expect(screen.getByRole("dialog", { name: "Takımdan ayrıl" })).toBeInTheDocument();
-        await user.click(within(screen.getByRole("dialog", { name: "Takımdan ayrıl" })).getByRole("button", { name: "Takımdan Ayrıl" }));
+        await user.click(await screen.findByRole("button", { name: "Takımdan Ayrıl" }));
+        const dialog = screen.getByRole("dialog", { name: "Takımdan ayrıl" });
+        expect(dialog).toHaveTextContent("Bu takımdan ayrılmak istediğinizden emin misiniz?");
+        await user.click(within(dialog).getByRole("button", { name: "Takımdan Ayrıl" }));
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
             expect.stringContaining("/teams/1/members/me"),
             expect.objectContaining({ method: "DELETE" })
         ));
         expect(await screen.findByRole("heading", { name: "Takımlarım" })).toBeInTheDocument();
-    });
+        expect(screen.getByText("Takımdan ayrıldınız.")).toBeInTheDocument();
+    }
 
-    it.skip("shows readable owner leave conflict inline", async () => {
+    it("shows readable owner leave conflict inline", async () => {
         const user = userEvent.setup();
         setAuthenticatedUser(1);
         const fetchMock = teamFetchMock("OWNER", { ownerLeaveConflict: true });
         vi.stubGlobal("fetch", fetchMock);
 
-        renderWithProviders(
-            <Routes>
-                <Route path="/teams/:id" element={<TeamDetails />} />
-            </Routes>,
-            { routerProps: { initialEntries: ["/teams/1"] } }
-        );
+        renderTeamDetails();
 
-        await screen.findByText("Ayşe Owner");
+        await screen.findByRole("button", { name: "Takımı Sil" });
         await user.click(screen.getByRole("button", { name: "Takımdan Ayrıl" }));
-        await user.click(within(screen.getByRole("dialog", { name: "Takımdan ayrıl" })).getByRole("button", { name: "Takımdan Ayrıl" }));
+        const dialog = screen.getByRole("dialog", { name: "Takımdan ayrıl" });
+        expect(dialog).toHaveTextContent("önce takım sahipliğini başka bir üyeye devretmeniz gerekir");
+        await user.click(within(dialog).getByRole("button", { name: "Takımdan Ayrıl" }));
 
-        expect(await screen.findByText("Takımdan çıkmadan önce takım sahipliğini başka bir üyeye devretmelisiniz.")).toBeInTheDocument();
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+            "Takımdan çıkmadan önce takım sahipliğini başka bir üyeye devretmelisiniz.");
+        await user.click(within(dialog).getByRole("button", { name: "İptal" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Takımlarım" })).not.toBeInTheDocument();
     });
 });
+
+function renderTeamDetails() {
+    return renderWithProviders(
+        <Routes>
+            <Route path="/teams" element={<h1>Takımlarım</h1>} />
+            <Route path="/teams/:id" element={<TeamDetails />} />
+        </Routes>,
+        { routerProps: { initialEntries: ["/teams/1"] } }
+    );
+}
+
+function memberCard(name: string) {
+    return screen.getByRole("heading", { level: 3, name: new RegExp(name) }).closest<HTMLElement>(".member-list-item")!;
+}
+
+function memberButtons(name: string) {
+    return within(memberCard(name)).queryAllByRole("button").map(button => button.textContent?.trim());
+}
+
+async function inviteZeynep(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("Kullanıcı Ara"), "zeynep");
+    await user.click(await screen.findByRole("button", { name: /Zeynep Admin/ }));
+    await user.click(screen.getByRole("button", { name: "Davet Gönder" }));
+}
 
 function teamFetchMock(currentRole: "OWNER" | "ADMIN" | "MEMBER", options: { ownerLeaveConflict?: boolean } = {}) {
     return vi.fn<typeof fetch>((input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
 
         if (url.includes("/users/search")) {
-            return Promise.resolve(mockJsonResponse([{ id: 9, name: "Zeynep", surname: "Admin" }]));
+            return Promise.resolve(mockJsonResponse([{ id: 9, name: "Zeynep", surname: "Admin", username: "zeynepadmin" }]));
         }
 
-        if (url.includes("/teams/1/members/3/owner") && init?.method === "PUT") {
+        if (url.includes("/teams/1/members/2/owner") && init?.method === "PUT") {
             return Promise.resolve(mockJsonResponse([
                 member(1, "Ayşe Owner", "ADMIN"),
-                member(2, "Mehmet Admin", "ADMIN"),
-                member(3, "Can Member", "OWNER")
+                member(2, "Mehmet Admin", "OWNER"),
+                member(3, "Can Member", "MEMBER")
             ]));
         }
 
@@ -230,18 +221,8 @@ function teamFetchMock(currentRole: "OWNER" | "ADMIN" | "MEMBER", options: { own
             return Promise.resolve(mockJsonResponse(membersForRole(currentRole)));
         }
 
-        if (url.includes("/team-invitations/team/1") || url.includes("/teams/1/invitations")) {
-            return Promise.resolve(mockJsonResponse([
-                {
-                    invitationId: 101,
-                    teamId: 1,
-                    teamName: "Platform",
-                    inviterName: "Ayşe Owner",
-                    invitedUserFullName: "Ali Veli",
-                    status: "PENDING",
-                    createdAt: "2026-08-04T10:00:00"
-                }
-            ]));
+        if (url.includes("/team-invitations/team/1")) {
+            return Promise.resolve(init?.method === "POST" ? new Response(null, { status: 200 }) : mockJsonResponse([]));
         }
 
         return Promise.resolve(mockJsonResponse([
@@ -265,18 +246,11 @@ function currentUserIdForRole(role: "OWNER" | "ADMIN" | "MEMBER") {
 }
 
 function member(userId: number, userName: string, role: "OWNER" | "ADMIN" | "MEMBER") {
-    const emails: Record<number, string> = {
-        1: "ayse@example.com",
-        2: "mehmet@example.com",
-        3: "can@example.com",
-        9: "zeynep@example.com"
-    };
-
     return {
         id: userId,
         userId,
         userName,
-        userEmail: emails[userId] ?? "user@example.com",
+        username: userName.toLocaleLowerCase("en-US").replace(/[^a-z]/g, ""),
         teamId: 1,
         teamName: "Platform",
         role,

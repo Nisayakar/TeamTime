@@ -250,37 +250,44 @@ function Teams() {
     }
 
     async function updateTeam(team: Team) {
-        const response = await apiFetch(`/teams/${team.id}`, {
-            method: "PUT",
-            body: JSON.stringify({
-                name: editName,
-                description: editDescription,
-                createdDate: team.createdDate
-            })
-        });
+        try {
+            const response = await apiFetch(`/teams/${team.id}`, {
+                method: "PUT",
+                body: JSON.stringify({
+                    name: editName,
+                    description: editDescription,
+                    createdDate: team.createdDate
+                })
+            });
 
-        if (!response.ok) {
+            if (!response.ok) {
+                showToast({
+                    type: "error",
+                    message: await parseApiError(response, "Takım güncellenemedi")
+                });
+                return;
+            }
+
+            const updatedTeam: Team = await response.json();
+
+            setTeams(
+                teams.map(currentTeam =>
+                    currentTeam.id === updatedTeam.id ? updatedTeam : currentTeam
+                )
+            );
+
+            cancelEdit();
+            showToast({
+                type: "success",
+                message: "Takım başarıyla güncellendi."
+            });
+            broadcastSyncEvent("TEAM_CHANGED", { teamId: updatedTeam.id });
+        } catch {
             showToast({
                 type: "error",
-                message: await parseApiError(response, "Takım güncellenemedi")
+                message: "Sunucuya bağlanılamadı"
             });
-            return;
         }
-
-        const updatedTeam: Team = await response.json();
-
-        setTeams(
-            teams.map(currentTeam =>
-                currentTeam.id === updatedTeam.id ? updatedTeam : currentTeam
-            )
-        );
-
-        cancelEdit();
-        showToast({
-            type: "success",
-            message: "Takım başarıyla güncellendi."
-        });
-        broadcastSyncEvent("TEAM_CHANGED", { teamId: updatedTeam.id });
     }
 
     async function confirmDeleteTeam() {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { apiFetch } from "../api";
+import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
 
 type RegisterStep = "details" | "verification";
 type MessageType = "error" | "success" | "info";
@@ -25,8 +26,7 @@ function Register() {
     const [isVerifying, setIsVerifying] = useState(false);
     const [isResending, setIsResending] = useState(false);
     const [resendCountdown, setResendCountdown] = useState(RESEND_SECONDS);
-    const [isCheckingUsername, setIsCheckingUsername] = useState(false);
-    const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+    const { isCheckingUsername, usernameAvailable } = useUsernameAvailability(username);
 
     const codeInputRef = useRef<HTMLInputElement>(null);
     const navigate = useNavigate();
@@ -39,36 +39,6 @@ function Register() {
         codeInputRef.current?.focus();
         setResendCountdown(RESEND_SECONDS);
     }, [step, submittedEmail]);
-
-    useEffect(() => {
-        const trimmed = username.trim().toLowerCase();
-        if (!/^[a-z0-9_.]+$/.test(trimmed) || trimmed.length < 3 || trimmed.length > 30) {
-            setUsernameAvailable(null);
-            setIsCheckingUsername(false);
-            return;
-        }
-
-        setIsCheckingUsername(true);
-        setUsernameAvailable(null);
-
-        const timerId = window.setTimeout(async () => {
-            try {
-                const res = await apiFetch(`/users/username-availability?username=${encodeURIComponent(trimmed)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setUsernameAvailable(data.available);
-                } else {
-                    setUsernameAvailable(null);
-                }
-            } catch {
-                setUsernameAvailable(null);
-            } finally {
-                setIsCheckingUsername(false);
-            }
-        }, 400);
-
-        return () => window.clearTimeout(timerId);
-    }, [username]);
 
     useEffect(() => {
         if (step !== "verification" || resendCountdown <= 0) {
@@ -311,7 +281,7 @@ function Register() {
             return "Yeni kod istemeden önce bir süre beklemelisiniz.";
         }
 
-        if (messageText.includes("kullanıcı adı") || (status === 409 && messageText.includes("kullanıcı"))) {
+        if (messageText.includes("kullanıcı adı")) {
             return "Bu kullanıcı adı zaten kullanılıyor.";
         }
 

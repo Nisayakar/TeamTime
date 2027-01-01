@@ -114,7 +114,8 @@ export default function TeamInvitations() {
                         {isLoading ? (
                             <p className="empty-state app-empty-state">Yükleniyor...</p>
                         ) : invitations.length === 0 ? (
-                            <p className="empty-state app-empty-state">Bekleyen takım davetiniz bulunmuyor.</p>
+                            // Liste yüklenemediyse "davetiniz yok" denmez; yalnızca hata gösterilir
+                            feedback?.type === "error" ? null : <p className="empty-state app-empty-state">Bekleyen takım davetiniz bulunmuyor.</p>
                         ) : (
                             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                                 {invitations.map(inv => (

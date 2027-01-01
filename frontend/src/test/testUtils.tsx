@@ -1,5 +1,6 @@
 import { render, type RenderOptions } from "@testing-library/react";
 import type { ReactElement } from "react";
+import { vi } from "vitest";
 import { MemoryRouter, type MemoryRouterProps } from "react-router-dom";
 import { ToastProvider } from "../components/ToastProvider";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -72,4 +73,37 @@ export function mockTextResponse(text: string, init: ResponseInit = {}) {
             ...init.headers
         }
     });
+}
+
+export type FetchRoute = [
+    method: string,
+    path: string | RegExp,
+    respond: (init?: RequestInit, url?: URL) => Response | Promise<Response>
+];
+
+/**
+ * "METOT /yol" eşleşmesine göre yanıt veren fetch mock'u; istek sırasından bağımsızdır.
+ * Yol, API tabanından sonraki kısımdır (ör. "/teams/1"). Tanımsız istek hata fırlatarak reddedilir.
+ */
+export function routeFetch(routes: FetchRoute[]) {
+    return vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(String(input));
+        const path = url.pathname.replace(/^\/api/, "");
+        const method = init?.method ?? "GET";
+        const route = routes.find(([routeMethod, routePath]) => routeMethod === method
+            && (typeof routePath === "string" ? routePath === path : routePath.test(path)));
+
+        if (!route) {
+            throw new Error(`Tanımsız istek: ${method} ${path}`);
+        }
+
+        return route[2](init, url);
+    });
+}
+
+/** Belirli bir metot ve yol için yapılan isteklerin gövdeleriyle birlikte listesi. */
+export function requestsTo(fetchMock: ReturnType<typeof routeFetch>, method: string, path: string) {
+    return fetchMock.mock.calls.filter(([input, init]) =>
+        (init?.method ?? "GET") === method
+        && new URL(String(input)).pathname.replace(/^\/api/, "") === path);
 }

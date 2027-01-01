@@ -5,6 +5,7 @@ import { apiFetch, clearAuth, updateStoredUser, getMediaUrl } from "../api";
 import { subscribeToSync } from "../sync";
 import { useToast } from "../context/toast";
 import { useTheme } from "../hooks/useTheme";
+import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
 import InlineFeedback, { type InlineFeedbackType } from "../components/ui/InlineFeedback";
 import ConfirmModal from "../components/ConfirmModal";
 import { getErrorMessage, parseApiError } from "../utils/apiError";
@@ -71,8 +72,10 @@ function Profile() {
     const [profileFeedback, setProfileFeedback] = useState<{ type: InlineFeedbackType; message: string } | null>(null);
     const [passwordFeedback, setPasswordFeedback] = useState<{ type: InlineFeedbackType; message: string } | null>(null);
     const [deleteFeedback, setDeleteFeedback] = useState("");
-    const [isCheckingUsername, setIsCheckingUsername] = useState(false);
-    const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+    const { isCheckingUsername, usernameAvailable } = useUsernameAvailability(username, {
+        enabled: user !== null,
+        skippedUsername: user?.username ?? ""
+    });
     const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const [removingAvatar, setRemovingAvatar] = useState(false);
@@ -161,49 +164,6 @@ function Profile() {
             }
         });
     }, []);
-
-    useEffect(() => {
-        if (!user) {
-            setUsernameAvailable(null);
-            setIsCheckingUsername(false);
-            return;
-        }
-
-        const trimmed = username.trim().toLowerCase();
-        const originalUsername = (user.username || "").trim().toLowerCase();
-
-        if (trimmed === originalUsername) {
-            setUsernameAvailable(null);
-            setIsCheckingUsername(false);
-            return;
-        }
-        if (!/^[a-z0-9_.]+$/.test(trimmed) || trimmed.length < 3 || trimmed.length > 30) {
-            setUsernameAvailable(null);
-            setIsCheckingUsername(false);
-            return;
-        }
-
-        setIsCheckingUsername(true);
-        setUsernameAvailable(null);
-
-        const timerId = window.setTimeout(async () => {
-            try {
-                const res = await apiFetch(`/users/username-availability?username=${encodeURIComponent(trimmed)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setUsernameAvailable(data.available);
-                } else {
-                    setUsernameAvailable(null);
-                }
-            } catch {
-                setUsernameAvailable(null);
-            } finally {
-                setIsCheckingUsername(false);
-            }
-        }, 400);
-
-        return () => window.clearTimeout(timerId);
-    }, [username, user]);
 
     useEffect(() => {
         if (!emailChangeOpen || emailChangeStep !== "verify") {

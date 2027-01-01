@@ -74,6 +74,9 @@ function TeamDetails() {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deletingTeam, setDeletingTeam] = useState(false);
     const [deleteErrorMessage, setDeleteErrorMessage] = useState("");
+    const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+    const [leavingTeam, setLeavingTeam] = useState(false);
+    const [leaveErrorMessage, setLeaveErrorMessage] = useState("");
 
     useEffect(() => {
         const query = userSearch.trim();
@@ -448,6 +451,33 @@ function TeamDetails() {
         }
     }
 
+    async function confirmLeaveTeam() {
+        if (leavingTeam) return;
+
+        setLeavingTeam(true);
+        setLeaveErrorMessage("");
+
+        try {
+            const response = await apiFetch(`/teams/${id}/members/me`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                setLeaveErrorMessage(await parseApiError(response, "Takımdan ayrılamadınız"));
+                return;
+            }
+
+            showToast({ type: "success", message: "Takımdan ayrıldınız." });
+            broadcastSyncEvent("TEAM_CHANGED", { teamId: Number(id) });
+            setIsLeaveModalOpen(false);
+            navigate("/teams", { replace: true });
+        } catch (error) {
+            setLeaveErrorMessage(getErrorMessage(error, "Takımdan ayrılamadınız"));
+        } finally {
+            setLeavingTeam(false);
+        }
+    }
+
     async function confirmDeleteTeam() {
         if (!team || deletingTeam) return;
 
@@ -506,6 +536,21 @@ function TeamDetails() {
                     </div>
                 </div>
 
+                <div className="team-header-actions">
+                {
+                    currentMember && (
+                        <button
+                            className="button button-secondary team-leave-button"
+                            type="button"
+                            onClick={() => {
+                                setLeaveErrorMessage("");
+                                setIsLeaveModalOpen(true);
+                            }}
+                        >
+                            Takımdan Ayrıl
+                        </button>
+                    )
+                }
                 {
                     currentUserRole === "OWNER" && (
                         <button
@@ -523,6 +568,7 @@ function TeamDetails() {
                         </button>
                     )
                 }
+                </div>
             </section>
 
             {canManageMembers && (
@@ -746,6 +792,21 @@ function TeamDetails() {
                 loading={revokingInvitation}
                 onConfirm={confirmRevokeInvitation}
                 onCancel={() => setInvitationToRevoke(null)}
+            />
+            <ConfirmModal
+                open={isLeaveModalOpen}
+                title="Takımdan ayrıl"
+                message={
+                    currentUserRole === "OWNER"
+                        ? "Takımdan ayrılmadan önce takım sahipliğini başka bir üyeye devretmeniz gerekir."
+                        : "Bu takımdan ayrılmak istediğinizden emin misiniz?"
+                }
+                confirmLabel={leavingTeam ? "Ayrılıyor" : "Takımdan Ayrıl"}
+                variant="danger"
+                loading={leavingTeam}
+                errorMessage={leaveErrorMessage}
+                onConfirm={confirmLeaveTeam}
+                onCancel={() => setIsLeaveModalOpen(false)}
             />
             <ConfirmModal
                 open={isDeleteModalOpen}

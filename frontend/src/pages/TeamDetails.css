@@ -469,3 +469,9 @@
     flex-wrap: wrap;
     gap: var(--tt-space-2);
 }
+
+.team-details-page .team-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
