@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { apiFetch, clearAuth, getMediaUrl, getStoredUser, isAuthenticated } from "../api";
+import { apiFetch, getMediaUrl, getStoredUser, logout as endSession } from "../api";
+import { useSession } from "../hooks/useSession";
 import { broadcastSyncEvent, subscribeToSync } from "../sync";
 import type { NotificationItem, NotificationPage } from "../types/notification";
 import ConfirmModal from "./ConfirmModal";
@@ -129,7 +130,9 @@ function renderNavIcon(to: string): ReactNode {
 function Navbar() {
     const location = useLocation();
     const navigate = useNavigate();
-    const isLoggedIn = isAuthenticated();
+    const { status: sessionStatus } = useSession();
+    const isLoggedIn = sessionStatus === "authenticated";
+    const [logoutError, setLogoutError] = useState("");
     const notificationRef = useRef<HTMLDivElement | null>(null);
     const profileRef = useRef<HTMLDivElement | null>(null);
     const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -179,8 +182,14 @@ function Navbar() {
         : "Hesap";
     const userAvatar = getMediaUrl(storedUser?.profileImageUrl);
 
-    function logout() {
-        clearAuth();
+    async function logout() {
+        setLogoutError("");
+
+        if (!await endSession()) {
+            setLogoutError("Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.");
+            return;
+        }
+
         clearNotificationState();
         setIsProfileMenuOpen(false);
         setIsMobileNavOpen(false);
@@ -634,9 +643,10 @@ function Navbar() {
                             </div>
 
                             <button className="button button-ghost" onClick={logout}>Çıkış Yap</button>
+                            {logoutError && <span className="notification-error" role="alert">{logoutError}</span>}
                         </div>
                     </div>
-                ) : (
+                ) : sessionStatus === "anonymous" && (
                     <div className="nav-links nav-links-public">
                         <NavLink to="/">Ana Sayfa</NavLink>
                         <NavLink to="/login">Giriş Yap</NavLink>

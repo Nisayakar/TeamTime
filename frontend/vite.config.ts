@@ -5,6 +5,11 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // İsteğe bağlı: VITE_API_BASE_URL=/api verilirse API arayüzle aynı kaynaktan çağrılır.
+    // changeOrigin kapalı: Host korunur, backend isteği aynı kaynaktan sayar (nginx ile aynı).
+    proxy: { '/api': { target: 'http://localhost:8085', changeOrigin: false } },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',

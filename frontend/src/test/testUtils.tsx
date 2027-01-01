@@ -1,6 +1,7 @@
 import { render, type RenderOptions } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
+import { setSessionForTests } from "../api";
 import { MemoryRouter, type MemoryRouterProps } from "react-router-dom";
 import { ToastProvider } from "../components/ToastProvider";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -25,6 +26,15 @@ export function profile(
         profileImageUrl,
         role: "USER"
     };
+}
+
+/** Sunucunun oturumu doğruladığı durum (token HttpOnly çerezdedir, testte tutulacak bir şey yoktur). */
+export function signIn(systemRole: "USER" | "ADMIN" = "USER") {
+    setSessionForTests({ status: "authenticated", systemRole });
+}
+
+export function signOut() {
+    setSessionForTests({ status: "anonymous" });
 }
 
 export function renderWithRouter(ui: ReactElement, options: RenderWithRouterOptions = {}) {

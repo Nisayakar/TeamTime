@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, renderWithRouter } from "../test/testUtils";
+import { mockJsonResponse, renderWithRouter, signIn } from "../test/testUtils";
 import TaskDetailModal from "./TaskDetailModal";
 
 describe("TaskDetailModal", () => {
@@ -16,7 +16,7 @@ describe("TaskDetailModal", () => {
     beforeEach(() => {
         vi.stubGlobal("fetch", vi.fn());
         localStorage.clear();
-        localStorage.setItem("token", "fake-token");
+        signIn();
         localStorage.setItem(
             "user",
             JSON.stringify({

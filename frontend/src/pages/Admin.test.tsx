@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import Admin from "./Admin";
-import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, signIn } from "../test/testUtils";
 import type { AdminUser } from "../types/admin";
 
 const STATS = { userCount: 12, blockedUserCount: 3, teamCount: 4, projectCount: 7, taskCount: 25 };
@@ -66,7 +66,7 @@ function stubApi(handlers: Handlers = {}) {
 }
 
 function loginAsAdmin() {
-    localStorage.setItem("token", "jwt-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({ id: 1, name: "Ad1", surname: "Soyad1", email: "yonetici@example.com", systemRole: "ADMIN" }));
 }
 

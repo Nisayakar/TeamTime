@@ -1,9 +1,16 @@
 import { Navigate, Outlet } from "react-router-dom";
 
-import { isAuthenticated } from "../api";
+import { useSession } from "../hooks/useSession";
+import { LoadingState } from "./ui";
 
 function PublicOnlyRoute() {
-    if (isAuthenticated()) {
+    const { status } = useSession();
+
+    if (status === "checking") {
+        return <LoadingState message="Oturum kontrol ediliyor..." />;
+    }
+
+    if (status === "authenticated") {
         return <Navigate to="/dashboard" replace />;
     }
 

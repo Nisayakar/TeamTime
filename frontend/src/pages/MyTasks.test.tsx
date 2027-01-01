@@ -4,7 +4,7 @@ import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import Navbar from "../components/Navbar";
 import ProtectedRoute from "../components/ProtectedRoute";
-import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, signIn, signOut } from "../test/testUtils";
 import type { Task } from "../types/task";
 import MyTasks from "./MyTasks";
 import ProjectDetails from "./ProjectDetails";
@@ -12,6 +12,7 @@ import ProjectDetails from "./ProjectDetails";
 describe("MyTasks", () => {
     it("is protected", () => {
         localStorage.clear();
+        signOut();
 
         renderWithProviders(
             <Routes>
@@ -280,7 +281,7 @@ function task(overrides: Partial<Task> = {}): Task {
 }
 
 function setStoredUser() {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id: 1,
         name: "Test",

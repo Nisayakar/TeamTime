@@ -4,12 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.Cookie;
+import org.openqa.selenium.JavascriptExecutor;
+
+import com.teamtime.e2e.config.E2eAyarlari;
 
 import com.teamtime.e2e.destek.TemelE2eTesti;
 import com.teamtime.e2e.destek.TestKullanicisi;
@@ -40,7 +45,7 @@ class KimlikTests extends TemelE2eTesti {
                 () -> assertEquals("/dashboard", panel.yol()),
                 () -> assertTrue(panel.karsilamaMetni().contains(kullanici.ad()),
                         "Karşılama metni kullanıcının adını içermeli: " + panel.karsilamaMetni()),
-                () -> assertTrue(panel.oturumAnahtariVarMi(), "Oturum anahtarı kaydedilmeli"));
+                () -> assertTrue(panel.oturumAcikMi(), "Oturum açılmalı"));
     }
 
     @Test
@@ -58,7 +63,40 @@ class KimlikTests extends TemelE2eTesti {
                 () -> assertEquals("/dashboard", panel.yol()),
                 () -> assertTrue(panel.karsilamaMetni().contains(kullanici.ad()),
                         "Karşılama metni kullanıcının adını içermeli: " + panel.karsilamaMetni()),
-                () -> assertTrue(panel.oturumAnahtariVarMi(), "Oturum anahtarı kaydedilmeli"));
+                () -> assertTrue(panel.oturumAcikMi(), "Oturum açılmalı"));
+    }
+
+    @Test
+    @DisplayName("Giriş sonrası token localStorage'da ve document.cookie'de yoktur, yalnızca HttpOnly çerezdedir")
+    void girisSonrasiTokenJavaScripttenOkunamaz() {
+        // Hazırla
+        TestKullanicisi kullanici = hesapHazirlayici.kayitliKullaniciOlustur();
+
+        // Çalıştır
+        PanelSayfasi panel = new GirisSayfasi(surucu).ac()
+                .girisYapVePaneleGec(kullanici.eposta(), kullanici.sifre());
+        JavascriptExecutor betik = (JavascriptExecutor) surucu;
+        boolean oturumAcik = panel.oturumAcikMi();
+        String depo = (String) betik.executeScript(
+                "return JSON.stringify(window.localStorage) + JSON.stringify(window.sessionStorage);");
+        String cerezler = (String) betik.executeScript("return document.cookie;");
+        // WebDriver HttpOnly çerezi görür (Path=/api olduğu için /api altındaki bir sayfadayken)
+        surucu.get(E2eAyarlari.UYGULAMA_URL + "/api/profile");
+        Cookie oturumCerezi = surucu.manage().getCookieNamed("teamtime_token");
+
+        // Kontrol et
+        assertNotNull(oturumCerezi, "Oturum çerezi tarayıcıda olmalı");
+        String token = oturumCerezi.getValue();
+        assertAll(
+                () -> assertTrue(oturumAcik, "Çerezle oturum açık olmalı"),
+                () -> assertTrue(oturumCerezi.isHttpOnly(), "Çerez HttpOnly olmalı"),
+                () -> assertEquals("Strict", oturumCerezi.getSameSite()),
+                () -> assertEquals("/api", oturumCerezi.getPath()),
+                () -> assertFalse(depo.contains(token), "Token tarayıcı deposunda olmamalı"),
+                () -> assertFalse(depo.contains("eyJ"), "Depoda JWT benzeri bir değer olmamalı"),
+                () -> assertFalse(cerezler.contains("teamtime_token"), "document.cookie oturum çerezini görmemeli"),
+                () -> assertFalse(cerezler.contains(token), "document.cookie token'ı görmemeli"),
+                () -> assertTrue(cerezler.contains("XSRF-TOKEN="), "CSRF çerezi okunabilir olmalı"));
     }
 
     @Test
@@ -77,7 +115,7 @@ class KimlikTests extends TemelE2eTesti {
         assertAll(
                 () -> assertFalse(hata.isBlank(), "Hata mesajı görünmeli"),
                 () -> assertEquals("/login", giris.yol(), "Kullanıcı giriş sayfasında kalmalı"),
-                () -> assertFalse(giris.oturumAnahtariVarMi(), "Oturum anahtarı kaydedilmemeli"));
+                () -> assertFalse(giris.oturumAcikMi(), "Oturum açılmamalı"));
     }
 
     @Test
@@ -93,7 +131,7 @@ class KimlikTests extends TemelE2eTesti {
         // Kontrol et
         assertAll(
                 () -> assertEquals("/login", giris.yol()),
-                () -> assertFalse(giris.oturumAnahtariVarMi()));
+                () -> assertFalse(giris.oturumAcikMi()));
     }
 
     @Test
@@ -113,6 +151,6 @@ class KimlikTests extends TemelE2eTesti {
         assertAll(
                 () -> assertEquals("/login", yonlendirilen.yol(), "Panel yerine giriş sayfası açılmalı"),
                 () -> assertNotEquals("/dashboard", giris.yol()),
-                () -> assertFalse(yonlendirilen.oturumAnahtariVarMi(), "Oturum anahtarı silinmiş olmalı"));
+                () -> assertFalse(yonlendirilen.oturumAcikMi(), "Oturum kapanmış olmalı"));
     }
 }

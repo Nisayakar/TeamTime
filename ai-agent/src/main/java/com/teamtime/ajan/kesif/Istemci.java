@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 /** E2E API istemcisi. Her istekten once hedef adres yeniden dogrulanir; yonlendirme izlenmez. */
@@ -47,7 +48,18 @@ public final class Istemci {
     }
 
     /** @param durum 0: yanit alinamadi */
-    public record Yanit(int durum, String govde) {
+    public record Yanit(int durum, String govde, List<String> cerezler) {
+
+        Yanit(int durum, String govde) {
+            this(durum, govde, List.of());
+        }
+
+        /** Set-Cookie ile verilen cerezin degeri; yoksa bos. */
+        String cerez(String ad) {
+            return cerezler.stream().filter(c -> c.startsWith(ad + "="))
+                    .map(c -> c.substring(ad.length() + 1).split(";", 2)[0])
+                    .findFirst().orElse("");
+        }
 
         JsonNode json() {
             try {
@@ -115,7 +127,7 @@ public final class Istemci {
                 : HttpRequest.BodyPublishers.ofByteArray(govde.veri()));
         try {
             HttpTasima.Yanit y = tasima.gonder(istek.build());
-            Yanit yanit = new Yanit(y.durum(), y.govde() == null ? "" : y.govde());
+            Yanit yanit = new Yanit(y.durum(), y.govde() == null ? "" : y.govde(), y.cerezler());
             if (yanit.basarili()) {
                 gozlemci.accept(new String[] {http, yol, etiket}, yanit);
             }

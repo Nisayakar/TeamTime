@@ -28,12 +28,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
+    /** Çerezdeki token reddedildiyse 401 yanıtında kullanılacak mesajın istek özniteliği. */
+    public static final String REJECTION_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".rejection";
+    private static final String INVALID_TOKEN_MESSAGE = "Invalid or expired token";
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
     private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, ObjectMapper objectMapper, UserRepository userRepository) {
+    private final AuthCookie authCookie;
+
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            ObjectMapper objectMapper,
+            UserRepository userRepository,
+            AuthCookie authCookie
+    ) {
+        this.authCookie = authCookie;
         this.jwtService = jwtService;
         this.objectMapper = objectMapper;
         this.userRepository = userRepository;
@@ -45,40 +56,60 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String token = extractBearerToken(request);
+        // Önce çerez (tarayıcı), yoksa Authorization başlığı (AI ajanı, testler gibi tarayıcı dışı istemciler)
+        String cookieToken = authCookie.read(request);
+        String token = cookieToken != null ? cookieToken : extractBearerToken(request);
 
-        if (token != null && !jwtService.validateToken(token)) {
-            writeUnauthorizedResponse(request, response, "Invalid or expired token");
-            return;
-        }
+        if (token != null) {
+            String rejection = authenticate(request, token);
 
-        if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            Long userId = jwtService.extractUserId(token);
+            if (rejection != null) {
+                if (cookieToken == null) {
+                    writeUnauthorizedResponse(request, response, rejection);
+                    return;
+                }
 
-            // Yetki her istekte veritabanından okunur: engellenen veya silinen kullanıcının
-            // süresi dolmamış token'ı da hemen geçersiz olur, rol değişikliği anında yansır.
-            Optional<User> user = userRepository.findById(userId);
-
-            if (user.isEmpty()) {
-                writeUnauthorizedResponse(request, response, "Invalid or expired token");
-                return;
+                // Çerezi tarayıcı her isteğe kendisi ekler ve JavaScript silemez: süresi dolmuş bir çerez giriş
+                // ya da çıkış gibi açık uçları kilitlememeli. İstek kimliksiz sürer; korumalı uçlar 401 döner.
+                request.setAttribute(REJECTION_ATTRIBUTE, rejection);
             }
-
-            if (user.get().isBlocked()) {
-                writeUnauthorizedResponse(request, response, AccountBlockedException.MESSAGE);
-                return;
-            }
-
-            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    userId,
-                    null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + user.get().getSystemRole().name())));
-            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-            SecurityContextHolder.getContext().setAuthentication(authentication);
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Geçerli token'ın kullanıcısını SecurityContext'e yerleştirir; reddedilirse gerekçeyi döndürür. */
+    private String authenticate(HttpServletRequest request, String token) {
+        if (!jwtService.validateToken(token)) {
+            return INVALID_TOKEN_MESSAGE;
+        }
+
+        if (SecurityContextHolder.getContext().getAuthentication() != null) {
+            return null;
+        }
+
+        Long userId = jwtService.extractUserId(token);
+
+        // Yetki her istekte veritabanından okunur: engellenen veya silinen kullanıcının
+        // süresi dolmamış token'ı da hemen geçersiz olur, rol değişikliği anında yansır.
+        Optional<User> user = userRepository.findById(userId);
+
+        if (user.isEmpty()) {
+            return INVALID_TOKEN_MESSAGE;
+        }
+
+        if (user.get().isBlocked()) {
+            return AccountBlockedException.MESSAGE;
+        }
+
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                userId,
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + user.get().getSystemRole().name())));
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return null;
     }
 
     private String extractBearerToken(HttpServletRequest request) {

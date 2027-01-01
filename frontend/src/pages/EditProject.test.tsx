@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, mockTextResponse, renderWithRouter, requestsTo, routeFetch, type FetchRoute } from "../test/testUtils";
+import { mockJsonResponse, mockTextResponse, renderWithRouter, requestsTo, routeFetch, type FetchRoute, signIn } from "../test/testUtils";
 import EditProject from "./EditProject";
 
 const personal = {
@@ -28,7 +28,7 @@ function setup(...routes: FetchRoute[]) {
 }
 
 beforeEach(() => {
-    localStorage.setItem("token", "token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({ id: 1 }));
 });
 

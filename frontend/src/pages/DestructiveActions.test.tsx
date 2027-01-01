@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, mockTextResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, mockTextResponse, renderWithProviders, signIn } from "../test/testUtils";
 import ProjectDetails from "./ProjectDetails";
 import Projects from "./Projects";
 import TeamDetails from "./TeamDetails";
@@ -203,7 +203,7 @@ describe("destructive action confirmations", () => {
 });
 
 function setAuthenticatedUser() {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id: 1,
         name: "Ayşe",

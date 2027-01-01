@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testSimulateRemoteEvent } from "../sync";
-import { mockJsonResponse, renderWithProviders, requestsTo, routeFetch, type FetchRoute } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, requestsTo, routeFetch, type FetchRoute, signIn } from "../test/testUtils";
 import TeamDetails from "./TeamDetails";
 
 const team = { id: 1, name: "Platform", description: "Ürün ekibi" };
@@ -53,7 +53,7 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>, trigger: str
 }
 
 beforeEach(() => {
-    localStorage.setItem("token", "token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({ id: 1 }));
 });
 

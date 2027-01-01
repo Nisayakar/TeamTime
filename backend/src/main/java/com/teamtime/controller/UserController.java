@@ -19,8 +19,10 @@ import com.teamtime.dto.UserSearchResponse;
 import com.teamtime.dto.VerifyEmailChangeRequest;
 import com.teamtime.dto.VerifyPasswordResetCodeRequest;
 import com.teamtime.dto.VerifyRegistrationRequest;
+import com.teamtime.security.AuthCookie;
 import com.teamtime.service.UserService;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -44,7 +46,10 @@ public class UserController {
 
     private final AsgariYanitSuresi asgariYanitSuresi;
 
-    public UserController(UserService userService, AsgariYanitSuresi asgariYanitSuresi){
+    private final AuthCookie authCookie;
+
+    public UserController(UserService userService, AsgariYanitSuresi asgariYanitSuresi, AuthCookie authCookie){
+        this.authCookie=authCookie;
         this.userService=userService;
         this.asgariYanitSuresi=asgariYanitSuresi;
     }
@@ -93,7 +98,20 @@ public class UserController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(userService.login(request));
+        LoginResponse response = userService.login(request);
+
+        // Token yalnızca HttpOnly çerezle gider; gövdeye yazılmaz (LoginResponse.getToken @JsonIgnore)
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, authCookie.create(response.getToken()))
+                .body(response);
+    }
+
+    /** Oturum çerezini siler. Kimliği doğrulanmamış çağrıda da 204 döner. */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookie.clear())
+                .build();
     }
 
     @GetMapping("/profile")
@@ -181,7 +199,9 @@ public class UserController {
 
         userService.deleteProfile(userId);
 
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookie.clear())
+                .build();
     }
 
     @GetMapping("/users/username-availability")

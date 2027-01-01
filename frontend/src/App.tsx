@@ -8,9 +8,8 @@ import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
 import CreateProject from "./pages/CreateProject";
 
-import { useEffect } from 'react';
 import { Routes, Route } from "react-router-dom"
-import { refreshSystemRole } from './api';
+import { useSession } from './hooks/useSession';
 import Dashboard from './pages/Dashboard';
 import Projects from './pages/Projects';
 import Profile from './pages/Profile';
@@ -32,10 +31,8 @@ import './styles/auth-layout.css'
 
 
 function App() {
-  // Sayfa yenilendiğinde sistem rolü (Yönetim menüsü) sunucudan tazelenir
-  useEffect(() => {
-    refreshSystemRole();
-  }, []);
+  // Açılışta oturum ve sistem rolü (Yönetim menüsü) sunucudan öğrenilir
+  useSession();
 
   return (
     <>

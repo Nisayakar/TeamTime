@@ -96,7 +96,7 @@ class AdminTests extends TemelE2eTesti {
                 () -> assertTrue(bildirim.contains("engellendi"), "Sonuç bildirimi görünmeli: " + bildirim),
                 () -> assertTrue(hata.contains(BLOKE_MESAJI), "Engel mesajı görünmeli: " + hata),
                 () -> assertEquals("/login", giris.yol()),
-                () -> assertFalse(giris.oturumAnahtariVarMi(), "Engelli kullanıcıya oturum açılmamalı"));
+                () -> assertFalse(giris.oturumAcikMi(), "Engelli kullanıcıya oturum açılmamalı"));
     }
 
     @Test
@@ -118,7 +118,7 @@ class AdminTests extends TemelE2eTesti {
         // Kontrol et
         assertAll(
                 () -> assertEquals("/dashboard", panel.yol()),
-                () -> assertTrue(panel.oturumAnahtariVarMi(), "Engeli kalkan kullanıcıya oturum açılmalı"));
+                () -> assertTrue(panel.oturumAcikMi(), "Engeli kalkan kullanıcıya oturum açılmalı"));
     }
 
     @Test
@@ -265,8 +265,7 @@ class AdminTests extends TemelE2eTesti {
     }
 
     private GirisSayfasi girisSayfasiniTemizAc() {
-        surucu.get(E2eAyarlari.UYGULAMA_URL + "/login");
-        ((org.openqa.selenium.JavascriptExecutor) surucu).executeScript("window.localStorage.clear();");
+        com.teamtime.e2e.sayfalar.TemelSayfa.oturumuTemizle(surucu);
         return new GirisSayfasi(surucu).ac();
     }
 }

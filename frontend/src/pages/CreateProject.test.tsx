@@ -2,13 +2,13 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import CreateProject from "./CreateProject";
-import { mockJsonResponse, mockTextResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, mockTextResponse, renderWithProviders, signIn } from "../test/testUtils";
 
 describe("CreateProject", () => {
     it("defaults to personal project and submits teamId null without showing team select", async () => {
         const user = userEvent.setup();
         localStorage.setItem("user", JSON.stringify({ id: 5 }));
-        localStorage.setItem("token", "token");
+        signIn();
 
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse([]))
@@ -35,7 +35,7 @@ describe("CreateProject", () => {
     it("submits teamId without legacy teamName for team projects", async () => {
         const user = userEvent.setup();
         localStorage.setItem("user", JSON.stringify({ id: 5 }));
-        localStorage.setItem("token", "token");
+        signIn();
 
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse([
@@ -78,7 +78,7 @@ describe("CreateProject", () => {
     it("filters member teams and shows an empty state when no manageable team exists", async () => {
         const user = userEvent.setup();
         localStorage.setItem("user", JSON.stringify({ id: 5 }));
-        localStorage.setItem("token", "token");
+        signIn();
 
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse([
@@ -109,7 +109,7 @@ describe("CreateProject", () => {
     it("requires a selected team for team projects", async () => {
         const user = userEvent.setup();
         localStorage.setItem("user", JSON.stringify({ id: 5 }));
-        localStorage.setItem("token", "token");
+        signIn();
 
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse([

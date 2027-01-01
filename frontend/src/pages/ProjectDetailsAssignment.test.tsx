@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, signIn } from "../test/testUtils";
 import ProjectDetails from "./ProjectDetails";
 
 describe("ProjectDetails task assignment", () => {
@@ -273,7 +273,7 @@ function task(overrides: Partial<{
 }
 
 function setStoredUser(id: number) {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id,
         name: "Test",

@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { isAuthenticated } from "../api";
 import Login from "./Login";
 import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
 
@@ -24,8 +25,7 @@ describe("Login page", () => {
                 id: 7,
                 name: "Ayşe",
                 surname: "Demir",
-                email: "ayse@example.com",
-                token: "jwt-token"
+                email: "ayse@example.com"
             }));
         vi.stubGlobal("fetch", fetchMock);
 
@@ -43,7 +43,9 @@ describe("Login page", () => {
 
         await waitFor(() => expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument());
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(localStorage.getItem("token")).toBe("jwt-token");
+        expect(fetchMock.mock.calls[0][1]?.credentials).toBe("include");
+        expect(isAuthenticated()).toBe(true);
+        expect(localStorage.getItem("token")).toBeNull();
         expect(localStorage.getItem("user")).toContain("ayse@example.com");
     });
 
@@ -54,8 +56,7 @@ describe("Login page", () => {
                 id: 7,
                 name: "Ayşe",
                 surname: "Demir",
-                email: "ayse@example.com",
-                token: "jwt-token"
+                email: "ayse@example.com"
             })));
 
         renderWithProviders(

@@ -487,9 +487,6 @@ final class Kontroller {
         Set<String> alanlar = new LinkedHashSet<>();
         Set<String> epostalar = new LinkedHashSet<>();
         gez(kok, alanlar, epostalar, hesaplar.keySet());
-        if (istek[1].equals("/api/login")) {
-            alanlar.remove("token");
-        }
         if (alanlar.isEmpty()) {
             defter.gecti(6);
         } else {

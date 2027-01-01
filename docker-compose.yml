@@ -43,6 +43,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?.env dosyasında JWT_SECRET tanımlı değil}
       VERIFICATION_CODE_SECRET: ${VERIFICATION_CODE_SECRET:?.env dosyasında VERIFICATION_CODE_SECRET tanımlı değil}
+      # Oturum çerezinin Secure bayrağı: yerelde HTTP olduğu için false
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: "1025"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"

@@ -24,6 +24,8 @@ final class OrtamKurucu {
         }
     }
 
+    private static final String OTURUM_CEREZI = "teamtime_token";
+
     static final byte[] PNG = {
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52};
     private static final Pattern KOD = Pattern.compile("(?<!\\d)(\\d{6})(?!\\d)");
@@ -65,12 +67,14 @@ final class OrtamKurucu {
     }
 
     Kullanici giris(String etiket, String eposta, String sifre, String kullaniciAdi) {
-        JsonNode y = bekle2xx("POST", "/api/login", null,
-                Istemci.Govde.json(Map.of("email", eposta, "password", sifre))).json();
-        if (y.path("token").asText("").isEmpty()) {
-            throw new KurulumHatasi("Giris yanitinda token yok (" + etiket + ")");
+        Istemci.Yanit y = bekle2xx("POST", "/api/login", null,
+                Istemci.Govde.json(Map.of("email", eposta, "password", sifre)));
+        // Token yalnizca oturum cereziyle gelir; ajan onu Bearer basligiyla kullanir (CSRF'den muaf)
+        String jeton = y.cerez(OTURUM_CEREZI);
+        if (jeton.isEmpty()) {
+            throw new KurulumHatasi("Giris yanitinda oturum cerezi yok (" + etiket + ")");
         }
-        return new Kullanici(etiket, y.path("id").asLong(), eposta, sifre, kullaniciAdi, y.path("token").asText());
+        return new Kullanici(etiket, y.json().path("id").asLong(), eposta, sifre, kullaniciAdi, jeton);
     }
 
     /** Takim, kisisel ve takim projesi, gorevler, yorum, ek, davet ve bildirim olusturur. */

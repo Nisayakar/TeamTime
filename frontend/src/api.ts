@@ -2,8 +2,12 @@ import { broadcastSyncEvent, subscribeToSync } from "./sync";
 import type { SystemRole } from "./types/admin";
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim();
-const TOKEN_STORAGE_KEY = "token";
+// Eski sürümlerin token'ı sakladığı anahtar; yalnızca silmek için
+const LEGACY_TOKEN_STORAGE_KEY = "token";
 const USER_STORAGE_KEY = "user";
+const CSRF_COOKIE_NAME = "XSRF-TOKEN";
+const CSRF_HEADER_NAME = "X-XSRF-TOKEN";
+const SAFE_METHODS = ["GET", "HEAD", "OPTIONS", "TRACE"];
 let unauthorizedRedirectHandler = () => {
     window.location.assign("/login");
 };
@@ -25,55 +29,95 @@ export function getMediaUrl(path?: string | null) {
     return `${baseUrl}${separator}${path}`;
 }
 
-type LoginUser = {
+type StoredUser = {
     id: number;
     name: string;
     surname: string;
     email: string;
-    token: string;
     profileImageUrl?: string | null;
     systemRole?: SystemRole;
 }
 
-export function saveAuth(loginUser: LoginUser) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, loginUser.token);
+/**
+ * Oturum bilgisi. Token HttpOnly çerezdedir ve JavaScript onu göremez; oturumun açık olup olmadığını ve
+ * sistem rolünü yalnızca sunucu söyler. localStorage'daki kullanıcı bilgisi ad/avatar göstermek içindir.
+ */
+export type Session = {
+    status: "checking" | "authenticated" | "anonymous";
+    systemRole?: SystemRole;
+}
+
+const CHECKING: Session = { status: "checking" };
+const ANONYMOUS: Session = { status: "anonymous" };
+
+let session: Session = CHECKING;
+// Giriş/çıkıştan önce başlamış bir sunucu sorgusunun yanıtı yeni durumun üzerine yazmasın
+let sessionVersion = 0;
+let pendingCheck: Promise<Session> | null = null;
+const sessionListeners = new Set<() => void>();
+
+export function getSession() {
+    return session;
+}
+
+export function subscribeToSession(listener: () => void) {
+    sessionListeners.add(listener);
+    return () => {
+        sessionListeners.delete(listener);
+    };
+}
+
+function setSession(next: Session) {
+    session = next;
+    sessionListeners.forEach(listener => listener());
+}
+
+function replaceSession(next: Session) {
+    sessionVersion += 1;
+    pendingCheck = null;
+    setSession(next);
+}
+
+function toSystemRole(role: unknown): SystemRole {
+    return role === "ADMIN" ? "ADMIN" : "USER";
+}
+
+function writeStoredUser(user: StoredUser) {
     localStorage.setItem(
         USER_STORAGE_KEY,
         JSON.stringify({
-            id: loginUser.id,
-            name: loginUser.name,
-            surname: loginUser.surname,
-            email: loginUser.email,
-            profileImageUrl: loginUser.profileImageUrl,
-            systemRole: loginUser.systemRole
+            id: user.id,
+            name: user.name,
+            surname: user.surname,
+            email: user.email,
+            profileImageUrl: user.profileImageUrl,
+            systemRole: user.systemRole
         })
     );
+}
+
+/** Eski sürümlerden kalan token'ı siler (ayrı anahtar ya da kullanıcı bilgisinin içinde). */
+export function removeLegacyToken() {
+    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
+
+    try {
+        const stored = getStoredUser();
+
+        if (stored && "token" in stored) {
+            delete stored.token;
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(stored));
+        }
+    } catch {
+        localStorage.removeItem(USER_STORAGE_KEY);
+    }
+}
+
+export function saveAuth(loginUser: StoredUser) {
+    writeStoredUser(loginUser);
+    replaceSession({ status: "authenticated", systemRole: toSystemRole(loginUser.systemRole) });
     window.dispatchEvent(new Event("user-updated"));
     broadcastSyncEvent("AUTH_CHANGED");
     broadcastSyncEvent("USER_UPDATED");
-}
-
-export function getToken() {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-
-    if (token) {
-        return token;
-    }
-
-    const data = localStorage.getItem(USER_STORAGE_KEY);
-
-    if (!data) {
-        return null;
-    }
-
-    const user = JSON.parse(data);
-
-    if (!user.token) {
-        return null;
-    }
-
-    localStorage.setItem(TOKEN_STORAGE_KEY, user.token);
-    return user.token;
 }
 
 export function getStoredUser() {
@@ -86,44 +130,60 @@ export function getStoredUser() {
     return JSON.parse(data);
 }
 
-export function isAdminUser() {
-    return getStoredUser()?.systemRole === "ADMIN";
-}
+/** Oturumu /profile ile sunucuya sorar: 200 açık, 401 kapalı. */
+export function refreshSession(): Promise<Session> {
+    sessionVersion += 1;
+    const version = sessionVersion;
 
-/** Sayfa yenilenince sistem rolünü /profile'dan alıp kayıtlı kullanıcıya yazar (menü ve rota için). */
-export async function refreshSystemRole() {
-    if (!isAuthenticated()) {
-        return;
-    }
+    const check = (async () => {
+        let status = 0;
+        let profile: StoredUser | null = null;
 
-    try {
-        const response = await apiFetch("/profile");
+        try {
+            const response = await request("/profile");
+            status = response.status;
 
-        if (!response.ok) {
-            return;
+            if (response.ok) {
+                profile = await response.json();
+            }
+        } catch {
+            // Ağ hatası: aşağıda son bilinen durumla devam edilir
         }
 
-        const profile = await response.json();
-        const stored = getStoredUser();
-        const systemRole: SystemRole = profile.systemRole === "ADMIN" ? "ADMIN" : "USER";
-
-        if (stored && stored.systemRole !== systemRole) {
-            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...stored, systemRole }));
-            window.dispatchEvent(new Event("user-updated"));
+        if (version !== sessionVersion) {
+            return session;
         }
-    } catch {
-        // Ağ hatasında mevcut kayıtlı rol korunur
+
+        if (status === 401) {
+            localStorage.removeItem(USER_STORAGE_KEY);
+            setSession(ANONYMOUS);
+        } else if (profile) {
+            const systemRole = toSystemRole(profile.systemRole);
+            writeStoredUser({ ...profile, systemRole });
+            setSession({ status: "authenticated", systemRole });
+        } else {
+            // Sunucuya ulaşılamadı: bilinen kullanıcı sayfada kalır (istekleri yine sunucu denetler)
+            setSession(getStoredUser()
+                ? { status: "authenticated", systemRole: session.systemRole }
+                : ANONYMOUS);
+        }
+
+        window.dispatchEvent(new Event("user-updated"));
+        return session;
+    })();
+
+    pendingCheck = check;
+    return check;
+}
+
+/** Açılışta oturumu bir kez sorar. */
+export function ensureSessionChecked() {
+    if (session.status === "checking" && !pendingCheck) {
+        void refreshSession();
     }
 }
 
-export function updateStoredUser(user: {
-    id: number;
-    name: string;
-    surname: string;
-    email: string;
-    profileImageUrl?: string | null;
-    systemRole?: SystemRole;
-}) {
+export function updateStoredUser(user: StoredUser) {
     // Sistem rolü gelmediyse (ör. eski bir yanıt) kayıtlı değer korunur
     const systemRole = user.systemRole ?? getStoredUser()?.systemRole;
     localStorage.setItem(
@@ -135,14 +195,42 @@ export function updateStoredUser(user: {
 }
 
 export function isAuthenticated() {
-    return getToken() !== null;
+    return session.status === "authenticated";
 }
 
+/** Tarayıcıdaki oturum bilgisini temizler (çerezi yalnızca sunucu silebilir, bkz. logout). */
 export function clearAuth() {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
+    replaceSession(ANONYMOUS);
     window.dispatchEvent(new Event("user-updated"));
     broadcastSyncEvent("AUTH_CHANGED");
+}
+
+/**
+ * Sunucuya oturum çerezini sildirir. Başarısız olursa false döner ve arayüz oturumu kapatmış gibi
+ * yapmaz: çerez tarayıcıda durmaya devam eder.
+ */
+export async function logout() {
+    try {
+        const response = await apiFetch("/logout", { method: "POST" });
+
+        if (!response.ok) {
+            return false;
+        }
+    } catch {
+        return false;
+    }
+
+    clearAuth();
+    return true;
+}
+
+export function setSessionForTests(next: Session) {
+    replaceSession(next);
+}
+
+export function resetSessionForTests() {
+    replaceSession(CHECKING);
 }
 
 function isPublicAuthRequest(path: string) {
@@ -170,22 +258,38 @@ export function resetUnauthorizedRedirectHandlerForTests() {
     };
 }
 
-export async function apiFetch(path: string, options: RequestInit = {}) {
-    const token = getToken();
+function readCookie(name: string) {
+    const prefix = `${name}=`;
+    const cookie = document.cookie.split("; ").find(part => part.startsWith(prefix));
+
+    return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : null;
+}
+
+/** Oturum çereziyle istek; değişiklik isteklerine CSRF başlığı eklenir. */
+function request(path: string, options: RequestInit = {}) {
     const headers = new Headers(options.headers);
 
     if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
     }
 
-    if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
+    if (!SAFE_METHODS.includes((options.method ?? "GET").toUpperCase())) {
+        const csrfToken = readCookie(CSRF_COOKIE_NAME);
+
+        if (csrfToken) {
+            headers.set(CSRF_HEADER_NAME, csrfToken);
+        }
     }
 
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    return fetch(`${API_BASE_URL}${path}`, {
         ...options,
+        credentials: "include",
         headers
     });
+}
+
+export async function apiFetch(path: string, options: RequestInit = {}) {
+    const response = await request(path, options);
 
     if (response.status === 401 && !isPublicAuthRequest(path)) {
         clearAuth();
@@ -195,17 +299,21 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
     return response;
 }
 
+removeLegacyToken();
+
 subscribeToSync((event) => {
-    if (event.type === "AUTH_CHANGED" || event.type === "USER_UPDATED") {
+    if (event.type === "USER_UPDATED") {
         window.dispatchEvent(new Event("user-updated"));
-        
-        const hasToken = getToken() !== null;
-        const path = window.location.pathname;
-        
-        if (!hasToken && !isPublicAuthRequest(path) && path !== "/") {
-            redirectToLoginAfterUnauthorized();
-        } else if (hasToken && isPublicAuthRequest(path)) {
-            window.location.assign("/dashboard");
-        }
+    } else if (event.type === "AUTH_CHANGED") {
+        // Diğer sekmede giriş/çıkış oldu: çerez ortaktır, son durum sunucudan öğrenilir
+        void refreshSession().then(({ status }) => {
+            const path = window.location.pathname;
+
+            if (status === "anonymous" && !isPublicAuthRequest(path) && path !== "/") {
+                redirectToLoginAfterUnauthorized();
+            } else if (status === "authenticated" && isPublicAuthRequest(path)) {
+                window.location.assign("/dashboard");
+            }
+        });
     }
 });

@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import Navbar from "./Navbar";
 import type { NotificationItem, NotificationPage } from "../types/notification";
-import { mockJsonResponse, renderWithRouter } from "../test/testUtils";
+import { mockJsonResponse, renderWithRouter, signIn } from "../test/testUtils";
 
 describe("Navbar notifications", () => {
     it("loads the initial notification page and shows the load-more button when more pages exist", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 1 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First")], {
@@ -29,7 +29,7 @@ describe("Navbar notifications", () => {
 
     it("appends more notifications without duplicates and hides the button on the last page", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First")], {
@@ -62,7 +62,7 @@ describe("Navbar notifications", () => {
 
     it("disables the load-more button while loading the next page", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         let resolveMorePage: (response: Response) => void = () => undefined;
         const morePagePromise = new Promise<Response>(resolve => {
             resolveMorePage = resolve;
@@ -96,7 +96,7 @@ describe("Navbar notifications", () => {
 
     it("does not refetch notifications when reopening already loaded dropdown data", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First")])));
@@ -114,7 +114,7 @@ describe("Navbar notifications", () => {
 
     it("keeps read and read-all actions working with paginated state", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 2 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([
@@ -141,7 +141,7 @@ describe("Navbar notifications", () => {
 
     it("never renders a negative unread count when reading with a zero badge count", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([
@@ -159,7 +159,7 @@ describe("Navbar notifications", () => {
 
     it("read-all marks notifications loaded across multiple pages", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 2 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First", false)], {
@@ -191,28 +191,52 @@ describe("Navbar notifications", () => {
 
     it("logout clears loaded notification and pagination state", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First")], {
                 last: false,
                 totalElements: 2,
                 totalPages: 2
-            })));
+            })))
+            .mockResolvedValueOnce(new Response(null, { status: 204 }));
         vi.stubGlobal("fetch", fetchMock);
+        document.cookie = "XSRF-TOKEN=csrf-degeri; path=/";
 
         renderWithRouter(<Navbar />);
         await user.click(screen.getByRole("button", { name: "Bildirimler" }));
         await screen.findByText("First");
         await user.click(screen.getByRole("button", { name: "Çıkış Yap" }));
 
-        expect(screen.queryByText("First")).not.toBeInTheDocument();
-        expect(localStorage.getItem("token")).toBeNull();
+        await waitFor(() => expect(screen.queryByText("First")).not.toBeInTheDocument());
+        const [url, init] = fetchMock.mock.calls[2];
+        expect(String(url)).toMatch(/\/logout$/);
+        expect(init?.method).toBe("POST");
+        expect(init?.credentials).toBe("include");
+        expect((init?.headers as Headers).get("X-XSRF-TOKEN")).toBe("csrf-degeri");
+        expect(screen.getByRole("link", { name: "Giriş Yap" })).toBeInTheDocument();
+    });
+
+    it("sunucu çıkışı onaylamazsa oturum açık kalır ve hata gösterilir", async () => {
+        const user = userEvent.setup();
+        signIn();
+        vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+            .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
+            .mockRejectedValueOnce(new TypeError("ağ hatası"))
+            .mockResolvedValueOnce(mockJsonResponse({}, { status: 500 })));
+
+        renderWithRouter(<Navbar />);
+        await user.click(screen.getByRole("button", { name: "Çıkış Yap" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Çıkış yapılamadı");
+
+        await user.click(screen.getByRole("button", { name: "Çıkış Yap" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Çıkış yapılamadı");
+        expect(screen.queryByRole("link", { name: "Giriş Yap" })).not.toBeInTheDocument();
     });
 
     it("failed load-more preserves already loaded notifications", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse({ unreadCount: 0 }))
             .mockResolvedValueOnce(mockJsonResponse(notificationPage([notification(1, "First")], {

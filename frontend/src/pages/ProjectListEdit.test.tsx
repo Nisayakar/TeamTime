@@ -1,7 +1,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, signIn } from "../test/testUtils";
 import EditProject from "./EditProject";
 import Projects from "./Projects";
 
@@ -118,7 +118,7 @@ function currentUserId(role: "OWNER" | "ADMIN" | "MEMBER") {
 }
 
 function setAuthenticatedUser(id: number) {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id,
         name: "Test",

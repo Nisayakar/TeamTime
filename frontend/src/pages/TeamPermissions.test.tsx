@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, signIn } from "../test/testUtils";
 import TeamDetails from "./TeamDetails";
 import Teams from "./Teams";
 
@@ -259,7 +259,7 @@ function member(userId: number, userName: string, role: "OWNER" | "ADMIN" | "MEM
 }
 
 function setAuthenticatedUser(id: number) {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id,
         name: "Test",

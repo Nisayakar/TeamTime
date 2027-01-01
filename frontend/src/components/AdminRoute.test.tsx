@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import AdminRoute from "./AdminRoute";
-import { mockJsonResponse, renderWithRouter } from "../test/testUtils";
+import { mockJsonResponse, renderWithRouter, signIn, signOut } from "../test/testUtils";
 
 function renderAdminRoute() {
     renderWithRouter(
@@ -17,20 +17,21 @@ function renderAdminRoute() {
     );
 }
 
-function storeUser(systemRole?: "USER" | "ADMIN") {
-    localStorage.setItem("token", "jwt-token");
+function storeUser(systemRole: "USER" | "ADMIN") {
     localStorage.setItem("user", JSON.stringify({ id: 1, name: "Ayşe", surname: "Demir", email: "ayse@example.com", systemRole }));
 }
 
 describe("AdminRoute", () => {
     it("giriş yapmamış kullanıcıyı giriş sayfasına yönlendirir", () => {
+        signOut();
+
         renderAdminRoute();
 
         expect(screen.getByRole("heading", { name: "Giriş Sayfası" })).toBeInTheDocument();
     });
 
     it("USER rolündeki kullanıcıyı Forbidden sayfasına yönlendirir", () => {
-        storeUser("USER");
+        signIn("USER");
 
         renderAdminRoute();
 
@@ -39,7 +40,7 @@ describe("AdminRoute", () => {
     });
 
     it("ADMIN rolündeki kullanıcıya yönetim sayfasını gösterir", () => {
-        storeUser("ADMIN");
+        signIn("ADMIN");
 
         renderAdminRoute();
 
@@ -47,7 +48,6 @@ describe("AdminRoute", () => {
     });
 
     it("rol bilgisi kayıtlı değilse karar vermeden önce /profile'dan alır", async () => {
-        storeUser(undefined);
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ id: 1, systemRole: "ADMIN" }));
         vi.stubGlobal("fetch", fetchMock);
 
@@ -58,9 +58,26 @@ describe("AdminRoute", () => {
         expect(JSON.parse(localStorage.getItem("user") ?? "{}").systemRole).toBe("ADMIN");
     });
 
-    it("rol bilgisi yoksa ve /profile USER dönerse Forbidden sayfasına gider", async () => {
-        storeUser(undefined);
+    it("localStorage'da ADMIN yazsa da sunucu USER diyorsa Forbidden sayfasına gider", async () => {
+        storeUser("ADMIN");
         vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ id: 1, systemRole: "USER" })));
+
+        renderAdminRoute();
+
+        await waitFor(() => expect(screen.getByRole("heading", { name: "Erişim Yok" })).toBeInTheDocument());
+    });
+
+    it("rol bilgisi yoksa ve /profile USER dönerse Forbidden sayfasına gider", async () => {
+        vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ id: 1, systemRole: "USER" })));
+
+        renderAdminRoute();
+
+        await waitFor(() => expect(screen.getByRole("heading", { name: "Erişim Yok" })).toBeInTheDocument());
+    });
+
+    it("sunucuya ulaşılamazsa kayıtlı role güvenip yönetim sayfasını açmaz", async () => {
+        storeUser("ADMIN");
+        vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("ağ hatası")));
 
         renderAdminRoute();
 

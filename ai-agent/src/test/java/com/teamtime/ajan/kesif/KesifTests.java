@@ -94,6 +94,19 @@ class KesifTests {
     }
 
     @Test
+    void girisGovdesindeTokenDonerseHassasAlanIhlaliOlur(@TempDir Path kok) throws IOException {
+        kaynakYaz(kok);
+        SahteApi api = new SahteApi();
+        api.govdedeToken = true;
+        KesifSonucu sonuc = new KesifCalistirici(new KesifCalistirici.Hedef("http://localhost:3100/api",
+                "http://localhost:8026", "admin@ornek.test", "AdminSifresi!1"), api,
+                new Gizlilik(List.of("AdminSifresi!1")), new LlmZinciri(List.of()), Duration.ofSeconds(1))
+                .calistir(kok);
+
+        assertEquals(List.of("POST /api/login"), ucAdlari(sonuc, 6));
+    }
+
+    @Test
     void kayitliHesaptaYavasYanitZamanlamaIhlaliOlur(@TempDir Path kok) throws IOException {
         kaynakYaz(kok);
         SahteApi api = new SahteApi();
@@ -168,6 +181,7 @@ class KesifTests {
         private long sonDavetTakimi;
         boolean hedefDisiIstek;
         long kayitliGecikmesiMs;
+        boolean govdedeToken;
 
         @Override
         public Yanit gonder(HttpRequest istek) {
@@ -199,7 +213,8 @@ class KesifTests {
             }
             if (yol.equals("/api/login")) {
                 int id = ++sayac;
-                return ok("{\"id\":" + id + ",\"token\":\"gizli-jeton-" + id + "\"}");
+                return new Yanit(200, "{\"id\":" + id + (govdedeToken ? ",\"token\":\"govde-jetonu\"" : "") + "}",
+                        List.of("teamtime_token=gizli-jeton-" + id + "; Path=/api; HttpOnly; SameSite=Strict"));
             }
             if (yetki == null) {
                 return yol.startsWith("/api/projects/") ? ok("{}") : new Yanit(401, "{}");

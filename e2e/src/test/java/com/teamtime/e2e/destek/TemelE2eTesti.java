@@ -8,7 +8,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.openqa.selenium.Dimension;
-import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.remote.RemoteWebDriver;
@@ -16,6 +15,7 @@ import org.openqa.selenium.remote.RemoteWebDriver;
 import com.teamtime.e2e.config.E2eAyarlari;
 import com.teamtime.e2e.sayfalar.GirisSayfasi;
 import com.teamtime.e2e.sayfalar.PanelSayfasi;
+import com.teamtime.e2e.sayfalar.TemelSayfa;
 
 /** Her test kendi tarayıcı oturumunu açar ve kapatır; testler birbirine bağlı değildir. */
 @ExtendWith(EkranGoruntusuUzantisi.class)
@@ -41,8 +41,7 @@ public abstract class TemelE2eTesti {
      * Aynı testte birden fazla kullanıcıyla çalışmak için de kullanılır.
      */
     protected PanelSayfasi oturumAc(HazirKullanici kullanici) {
-        surucu.get(E2eAyarlari.UYGULAMA_URL + "/login");
-        ((JavascriptExecutor) surucu).executeScript("window.localStorage.clear();");
+        TemelSayfa.oturumuTemizle(surucu);
         return new GirisSayfasi(surucu).ac()
                 .girisYapVePaneleGec(kullanici.eposta(), kullanici.sifre());
     }

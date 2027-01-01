@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, mockTextResponse, renderWithProviders } from "../test/testUtils";
+import { mockJsonResponse, mockTextResponse, renderWithProviders, signIn } from "../test/testUtils";
 import ProjectDetails from "./ProjectDetails";
 
 type AssignmentStatus = "UNASSIGNED" | "PENDING" | "ACCEPTED" | "REJECTED";
@@ -186,7 +186,7 @@ function task(id: number, title: string, overrides: Partial<{ assignmentStatus: 
 }
 
 function setStoredUser(id: number) {
-    localStorage.setItem("token", "valid-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({
         id,
         name: "Test",

@@ -49,11 +49,31 @@ public abstract class TemelSayfa {
         bekle.until(d -> beklenenYol.equals(java.net.URI.create(d.getCurrentUrl()).getPath()));
     }
 
-    /** Tarayıcıda oturum anahtarı kalıp kalmadığını (uygulamanın oturum bilgisi) döndürür. */
-    public boolean oturumAnahtariVarMi() {
-        Object sonuc = ((JavascriptExecutor) surucu).executeScript(
-                "return Object.keys(window.localStorage).some(k => /token/i.test(k));");
-        return Boolean.TRUE.equals(sonuc);
+    /**
+     * Tarayıcının oturumu açık mı? Token HttpOnly çerezde olduğu için JavaScript'ten okunamaz;
+     * cevabı sunucu verir (/api/profile: 200 açık, 401 kapalı).
+     */
+    public boolean oturumAcikMi() {
+        Object durum = ((JavascriptExecutor) surucu).executeAsyncScript(
+                "const bitti = arguments[arguments.length - 1];"
+                        + "fetch('/api/profile', { credentials: 'include' })"
+                        + ".then(r => bitti(r.status)).catch(() => bitti(0));");
+        long kod = ((Number) durum).longValue();
+        if (kod != 200 && kod != 401) {
+            throw new AssertionError("Oturum durumu okunamadı: /api/profile -> " + kod);
+        }
+        return kod == 200;
+    }
+
+    /**
+     * Tarayıcıdaki oturumu siler. Oturum çerezi Path=/api olduğu için WebDriver onu yalnızca /api altındaki
+     * bir sayfadayken görüp silebilir.
+     */
+    public static void oturumuTemizle(WebDriver surucu) {
+        surucu.get(adres("/api/users/username-availability?username=temizlik"));
+        surucu.manage().deleteAllCookies();
+        surucu.get(adres("/login"));
+        ((JavascriptExecutor) surucu).executeScript("window.localStorage.clear();");
     }
 
     // ---- ortak yardımcılar ----

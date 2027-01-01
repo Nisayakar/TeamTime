@@ -1,10 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import Navbar from "./Navbar";
-import { mockJsonResponse, renderWithRouter } from "../test/testUtils";
+import { mockJsonResponse, renderWithRouter, signIn } from "../test/testUtils";
 
 function loginAs(systemRole: "USER" | "ADMIN") {
-    localStorage.setItem("token", "jwt-token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({ id: 1, name: "Ayşe", surname: "Demir", email: "ayse@example.com", systemRole }));
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ unreadCount: 0 }));
     vi.stubGlobal("fetch", fetchMock);

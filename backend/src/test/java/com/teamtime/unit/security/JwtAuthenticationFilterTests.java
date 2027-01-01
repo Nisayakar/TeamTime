@@ -5,10 +5,12 @@ import com.teamtime.entity.SystemRole;
 import com.teamtime.entity.User;
 import com.teamtime.exception.AccountBlockedException;
 import com.teamtime.repository.UserRepository;
+import com.teamtime.security.AuthCookie;
 import com.teamtime.security.JwtAuthenticationFilter;
 import com.teamtime.security.JwtService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,9 @@ class JwtAuthenticationFilterTests {
 
     @Spy
     private ObjectMapper nesneDonusturucu = new ObjectMapper();
+
+    @Spy
+    private AuthCookie oturumCerezi = new AuthCookie(false, 86_400_000L);
 
     @Mock
     private FilterChain filtreZinciri;
@@ -218,6 +223,76 @@ class JwtAuthenticationFilterTests {
         assertSame(mevcut, SecurityContextHolder.getContext().getAuthentication());
         verify(filtreZinciri).doFilter(istek, yanit);
         verifyNoInteractions(kullaniciDeposu);
+    }
+
+    @Test
+    @DisplayName("oturum çerezindeki token ile kimlik doğrulanır ve Bearer başlığından önce gelir")
+    void cerezdekiBelirtecOnceKullanilir() throws ServletException, IOException {
+        // Hazırla
+        istek.setCookies(new Cookie(AuthCookie.NAME, BELIRTEC));
+        istek.addHeader("Authorization", "Bearer baska-belirtec");
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(7L);
+        when(kullaniciDeposu.findById(7L)).thenReturn(Optional.of(kullanici(7L, SystemRole.USER, false)));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertEquals(7L, SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+        verify(filtreZinciri).doFilter(istek, yanit);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @DisplayName("boş oturum çerezi yok sayılır ve Bearer başlığı kullanılır")
+    void bosCerezdeBearerKullanilir(String deger) throws ServletException, IOException {
+        // Hazırla
+        istek.setCookies(new Cookie("baska", "x"), new Cookie(AuthCookie.NAME, deger));
+        istek.addHeader("Authorization", "Bearer " + BELIRTEC);
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(7L);
+        when(kullaniciDeposu.findById(7L)).thenReturn(Optional.of(kullanici(7L, SystemRole.USER, false)));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    @DisplayName("geçersiz çerez isteği kesmez: kimliksiz sürer ve 401 gerekçesi isteğe yazılır")
+    void gecersizCerezKimliksizSurer() throws ServletException, IOException {
+        // Hazırla
+        istek.setCookies(new Cookie(AuthCookie.NAME, BELIRTEC));
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(false);
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals("Invalid or expired token", istek.getAttribute(JwtAuthenticationFilter.REJECTION_ATTRIBUTE));
+        verify(filtreZinciri).doFilter(istek, yanit);
+    }
+
+    @Test
+    @DisplayName("engelli kullanıcının çerezi kimlik sağlamaz ve engel mesajı isteğe yazılır")
+    void engelliKullanicininCereziKimlikSaglamaz() throws ServletException, IOException {
+        // Hazırla
+        istek.setCookies(new Cookie(AuthCookie.NAME, BELIRTEC));
+        when(jwtServisi.validateToken(BELIRTEC)).thenReturn(true);
+        when(jwtServisi.extractUserId(BELIRTEC)).thenReturn(5L);
+        when(kullaniciDeposu.findById(5L)).thenReturn(Optional.of(kullanici(5L, SystemRole.USER, true)));
+
+        // Çalıştır
+        filtre.doFilter(istek, yanit, filtreZinciri);
+
+        // Kontrol et
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(AccountBlockedException.MESSAGE,
+                istek.getAttribute(JwtAuthenticationFilter.REJECTION_ATTRIBUTE));
     }
 
     private User kullanici(Long id, SystemRole rol, boolean engelli) {

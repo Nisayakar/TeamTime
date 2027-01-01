@@ -1,13 +1,14 @@
+import { isAuthenticated } from "../api";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, mockTextResponse, renderWithProviders, profile } from "../test/testUtils";
+import { mockJsonResponse, mockTextResponse, renderWithProviders, profile, signIn } from "../test/testUtils";
 import Profile from "./Profile";
 
 describe("Profile", () => {
     it("loads profile data and updates localStorage after a successful profile update", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         // Kullanıcı adı yazılınca 400 ms sonra username-availability isteği de gider; yavaş makinede
         // bu istek sıralı mock cevabını tüketmesin diye cevaplar istek türüne göre verilir.
         const fetchMock = vi.fn<typeof fetch>((input, init) => {
@@ -104,7 +105,7 @@ describe("Profile", () => {
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
         expect(localStorage.getItem("user")).not.toContain("old-secret");
         expect(localStorage.getItem("user")).not.toContain("new-secret");
-        expect(localStorage.getItem("token") ?? "").not.toContain("new-secret");
+        expect(localStorage.getItem("token")).toBeNull();
     });
 
     it("disables submit while profile update is saving", async () => {
@@ -133,7 +134,7 @@ describe("Profile", () => {
 
     it("opens the account deletion modal without calling native confirm or delete immediately", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         localStorage.setItem("user", JSON.stringify(profile()));
         const confirmSpy = vi.spyOn(window, "confirm");
         const fetchMock = vi.fn<typeof fetch>()
@@ -178,7 +179,7 @@ describe("Profile", () => {
 
     it("sends the existing delete request after modal confirmation and clears auth on success", async () => {
         const user = userEvent.setup();
-        localStorage.setItem("token", "token");
+        signIn();
         localStorage.setItem("user", JSON.stringify(profile()));
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(mockJsonResponse(profile()))
@@ -197,7 +198,7 @@ describe("Profile", () => {
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         expect(fetchMock.mock.calls[1][0]).toContain("/profile");
         expect(fetchMock.mock.calls[1][1]?.method).toBe("DELETE");
-        expect(localStorage.getItem("token")).toBeNull();
+        expect(isAuthenticated()).toBe(false);
         expect(localStorage.getItem("user")).toBeNull();
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });

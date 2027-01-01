@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
-import { isAuthenticated } from "../api";
+import { useSession } from "../hooks/useSession";
 
 function NotFound() {
-    const targetPath = isAuthenticated() ? "/dashboard" : "/";
-    const actionLabel = isAuthenticated() ? "Dashboard'a Dön" : "Ana Sayfaya Dön";
+    const isLoggedIn = useSession().status === "authenticated";
+    const targetPath = isLoggedIn ? "/dashboard" : "/";
+    const actionLabel = isLoggedIn ? "Dashboard'a Dön" : "Ana Sayfaya Dön";
 
     return (
         <main className="page-shell status-page-shell">

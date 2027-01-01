@@ -24,9 +24,15 @@ public class ApiIstemcisi {
     private final HttpClient istemci = HttpClient.newHttpClient();
 
     public HazirKullanici girisYap(TestKullanicisi kullanici) {
-        JsonNode yanit = gonder("POST", "/login", null,
+        HttpResponse<String> yanit = istek("POST", "/login", null,
                 Map.of("email", kullanici.eposta(), "password", kullanici.sifre()));
-        return new HazirKullanici(kullanici, yanit.path("id").asLong(), yanit.path("token").asText());
+        // Token gövdede değil oturum çerezinde gelir; veri hazırlığı onu Bearer olarak kullanır
+        String token = yanit.headers().allValues("Set-Cookie").stream()
+                .filter(cerez -> cerez.startsWith("teamtime_token="))
+                .map(cerez -> cerez.substring("teamtime_token=".length(), cerez.indexOf(';')))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Giriş yanıtında oturum çerezi yok"));
+        return new HazirKullanici(kullanici, json(yanit).path("id").asLong(), token);
     }
 
     /** Ortamdaki ilk yöneticiyle API'de giriş yapar (şifre ortam değişkeninden gelir). */
@@ -91,6 +97,22 @@ public class ApiIstemcisi {
     }
 
     private JsonNode gonder(String yontem, String yol, String jeton, Object govde) {
+        return json(istek(yontem, yol, jeton, govde));
+    }
+
+    private JsonNode json(HttpResponse<String> yanit) {
+        String metin = yanit.body();
+        if (metin == null || metin.isBlank() || !(metin.trim().startsWith("{") || metin.trim().startsWith("["))) {
+            return JSON.createObjectNode();
+        }
+        try {
+            return JSON.readTree(metin);
+        } catch (IOException e) {
+            throw new AssertionError("Yanıt okunamadı: " + e.getMessage(), e);
+        }
+    }
+
+    private HttpResponse<String> istek(String yontem, String yol, String jeton, Object govde) {
         try {
             HttpRequest.Builder istek = HttpRequest.newBuilder(URI.create(E2eAyarlari.API_URL + yol))
                     .timeout(Duration.ofSeconds(15))
@@ -107,11 +129,7 @@ public class ApiIstemcisi {
                 throw new AssertionError("Veri hazırlanamadı: " + yontem + " " + yol + " -> "
                         + yanit.statusCode() + " " + yanit.body());
             }
-            String metin = yanit.body();
-            if (metin == null || metin.isBlank() || !(metin.trim().startsWith("{") || metin.trim().startsWith("["))) {
-                return JSON.createObjectNode();
-            }
-            return JSON.readTree(metin);
+            return yanit;
         } catch (IOException e) {
             throw new AssertionError("Veri hazırlanamadı: " + yontem + " " + yol + " -> " + e.getMessage(), e);
         } catch (InterruptedException e) {

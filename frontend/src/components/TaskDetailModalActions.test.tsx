@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mockJsonResponse, renderWithRouter, requestsTo, routeFetch, type FetchRoute } from "../test/testUtils";
+import { mockJsonResponse, renderWithRouter, requestsTo, routeFetch, type FetchRoute, signIn } from "../test/testUtils";
 import TaskDetailModal from "./TaskDetailModal";
 
 const task = { id: 42, title: "Rapor", description: null };
@@ -36,7 +36,7 @@ const upload = (container: HTMLElement, upload?: File) => fireEvent.change(
 const pdf = (size = 10, type = "application/pdf") => new File([new Uint8Array(size)], "ek.pdf", { type });
 
 beforeEach(() => {
-    localStorage.setItem("token", "token");
+    signIn();
     localStorage.setItem("user", JSON.stringify({ id: 1 }));
 });
 

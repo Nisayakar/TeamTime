@@ -1,9 +1,10 @@
+import { isAuthenticated } from "../api";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testSimulateRemoteEvent } from "../sync";
-import { mockJsonResponse, profile, renderWithProviders, requestsTo, routeFetch, type FetchRoute } from "../test/testUtils";
+import { mockJsonResponse, profile, renderWithProviders, requestsTo, routeFetch, type FetchRoute, signIn } from "../test/testUtils";
 import Profile from "./Profile";
 
 const avatarPath = "/api/media/profile-images/a.png";
@@ -32,7 +33,7 @@ const chooseFile = (container: HTMLElement, file: File) =>
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
 
 beforeEach(() => {
-    localStorage.setItem("token", "token");
+    signIn();
 });
 
 describe("Profile photo", () => {
@@ -293,7 +294,7 @@ describe("Profile form, password and account", () => {
         await user.click(screen.getByRole("button", { name: "Hesabımı Kalıcı Olarak Sil" }));
 
         expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(reason);
-        expect(localStorage.getItem("token")).toBe("token");
+        expect(isAuthenticated()).toBe(true);
         expect(screen.queryByRole("heading", { name: "Giriş ekranı" })).not.toBeInTheDocument();
     });
 

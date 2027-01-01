@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import Login from "./Login";
-import { saveAuth } from "../api";
+import { isAuthenticated, saveAuth } from "../api";
 import { mockJsonResponse, renderWithProviders } from "../test/testUtils";
 
 describe("Login engelli hesap", () => {
@@ -19,11 +19,12 @@ describe("Login engelli hesap", () => {
         await user.click(screen.getByRole("button", { name: "Giriş Yap" }));
 
         expect(await screen.findByRole("alert")).toHaveTextContent(message);
-        expect(localStorage.getItem("token")).toBeNull();
+        expect(localStorage.getItem("user")).toBeNull();
+        expect(isAuthenticated()).toBe(false);
     });
 
     it("girişte gelen sistem rolü kayıtlı kullanıcı bilgisine yazılır", () => {
-        saveAuth({ id: 1, name: "Ali", surname: "Yılmaz", email: "ali@example.com", token: "jwt", systemRole: "ADMIN" });
+        saveAuth({ id: 1, name: "Ali", surname: "Yılmaz", email: "ali@example.com", systemRole: "ADMIN" });
 
         expect(JSON.parse(localStorage.getItem("user") ?? "{}").systemRole).toBe("ADMIN");
     });

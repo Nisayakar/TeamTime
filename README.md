@@ -316,6 +316,30 @@ imaja döner ve o imaj yeni şemada çalışmak zorundadır (`spring.flyway.igno
 - E2E ortamı her makinede rastgele gizli değerler üretir.
 - Parolalar ve doğrulama kodları özetlenerek saklanır (parolalar BCrypt).
 
+### Oturum çerezi ve CSRF
+
+Amaç: sayfada bir XSS açığı olsa bile JavaScript'in token'ı okuyamaması.
+
+- `POST /api/login` JWT'yi `teamtime_token` çerezinde verir: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+  `Max-Age` JWT süresi kadar (24 saat). Yanıt gövdesinde token yoktur; `localStorage`'da da tutulmaz (eski
+  sürümden kalan anahtar açılışta silinir).
+- `AUTH_COOKIE_SECURE` (varsayılan `false`) çerezlere `Secure` bayrağı ekler. Yerel kurulum HTTP olduğu için
+  kapalıdır; uygulama HTTPS ile sunuluyorsa `true` yapılmalıdır. `docker-compose.yml` değeri `.env`'den alır;
+  Jenkins deploy'unda `.env` olmadığı için varsayılan geçerlidir.
+- Tarayıcı dışı istemciler (AI ajanı, testler) `Authorization: Bearer` başlığını kullanmaya devam eder. İstekte
+  çerez de varsa çerez önceliklidir.
+- `POST /api/logout` çerezi siler (`Max-Age=0`); oturum olmadan çağrılınca da 204 döner. Token sunucuda ayrıca
+  iptal edilmez: kopyalanmış bir token süresi dolana kadar geçerlidir. Engellenen ya da silinen hesabın
+  token'ı ise hemen reddedilir.
+- **CSRF.** Oturum çerezi taşıyan `POST`, `PUT`, `DELETE`, `PATCH` istekleri, okunabilir `XSRF-TOKEN` çerezindeki
+  değeri `X-XSRF-TOKEN` başlığında göndermelidir; yoksa 403 ve "CSRF doğrulaması başarısız" döner. Çerezsiz
+  (Bearer) istekler ile giriş, kayıt ve şifre sıfırlama uçları muaftır.
+- Arayüz oturumun açık olup olmadığını ve sistem rolünü `/api/profile`'dan öğrenir. Tarayıcıda yalnızca
+  gösterim için ad, e-posta, avatar ve rol saklanır; yetki kararı sunucudadır.
+- `SameSite=Strict` nedeniyle arayüz ile API aynı sitede olmalıdır. Docker kurulumunda nginx `/api`'yi aynı
+  kaynaktan sunar. Vite geliştirme sunucusu `localhost:5173` adresinden açılmalıdır (`127.0.0.1:5173` ile
+  `localhost:8085` farklı site sayılır); ya da `VITE_API_BASE_URL=/api` verilip Vite proxy'si kullanılır.
+
 ### Hatalı giriş sınırı
 
 - Aynı e-posta adresine art arda 5 hatalı girişten sonra o adres 15 dakika kilitlenir. Kilitliyken doğru şifre
@@ -375,7 +399,8 @@ Smoke test senaryosundan sonra değişikliği geri alın.
   (bkz. [Veritabanı şeması](#veritabanı-şeması-flyway)).
 - Deploy sırasında kısa kesinti olur.
 - Yerel kurulum HTTP'dir. E-postalar gerçek adreslere gitmez, Mailpit'e düşer.
-- Oturum token'ı tarayıcıda `localStorage`'da tutulur.
+- Çıkış token'ı sunucuda iptal etmez; tarayıcıdaki çerez silinir (bkz. [Oturum çerezi ve CSRF](#oturum-çerezi-ve-csrf)).
+  HttpOnly çerez token'ın çalınmasını önler, ama XSS ile sayfa içinden kullanıcının adına istek atılmasını önlemez.
 - Hatalı giriş sınırı e-posta başınadır: başkasının adresini bilen biri o hesabı geçici olarak kilitleyebilir,
   çok sayıda adrese birer deneme yapan saldırı ise bu sınıra takılmaz (IP başına sınır yoktur).
 - `frontend/src/pages/TeamPermissions.test.tsx` içindeki 6 test `skip` durumundadır. Takım rol yetkileri E2E ve

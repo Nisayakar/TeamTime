@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -274,7 +275,8 @@ class AdminModulTests {
         // Kontrol et: giriş yapabilir, eski token da yeniden çalışır
         girisYap("kullanici@ornek.com", SIFRE)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(cookie().exists("teamtime_token"))
                 .andExpect(jsonPath("$.systemRole").value("USER"));
         mockMvc.perform(get("/api/dashboard").header(AUTHORIZATION, eskiBelirtec))
                 .andExpect(status().isOk());

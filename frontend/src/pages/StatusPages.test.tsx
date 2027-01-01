@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProtectedRoute from "../components/ProtectedRoute";
-import { mockJsonResponse, renderWithProviders, renderWithRouter } from "../test/testUtils";
+import { mockJsonResponse, renderWithProviders, renderWithRouter, signIn } from "../test/testUtils";
 import Forbidden from "./Forbidden";
 import NotFound from "./NotFound";
 import ProjectDetails from "./ProjectDetails";
@@ -25,7 +25,7 @@ describe("status pages", () => {
     });
 
     it("sends authenticated NotFound users to dashboard", async () => {
-        localStorage.setItem("token", "valid-token");
+        signIn();
 
         renderWithRouter(
             <Routes>
@@ -55,7 +55,7 @@ describe("status pages", () => {
     });
 
     it("renders Forbidden for authenticated users", () => {
-        localStorage.setItem("token", "valid-token");
+        signIn();
 
         renderWithRouter(
             <Routes>
@@ -71,7 +71,7 @@ describe("status pages", () => {
     });
 
     it("navigates ProjectDetails initial-load 403 to Forbidden", async () => {
-        localStorage.setItem("token", "valid-token");
+        signIn();
         vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
             const url = String(input);
 
@@ -94,7 +94,7 @@ describe("status pages", () => {
     });
 
     it("navigates ProjectDetails initial-load 404 to NotFound", async () => {
-        localStorage.setItem("token", "valid-token");
+        signIn();
         vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
             const url = String(input);
 

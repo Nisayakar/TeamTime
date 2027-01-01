@@ -1,5 +1,6 @@
 package com.teamtime.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.teamtime.entity.SystemRole;
 
 public class LoginResponse {
@@ -69,6 +70,8 @@ public class LoginResponse {
         this.email = email;
     }
 
+    /** Yanıt gövdesine yazılmaz: token istemciye yalnızca HttpOnly çerezle verilir. */
+    @JsonIgnore
     public String getToken() {
         return token;
     }
