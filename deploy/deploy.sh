@@ -84,8 +84,9 @@ smoke() {
   dogrula "saglik ucu" 200 "$(kod "$SAGLIK_YOLU")" || kalan=1
   sayfa="$(istek http://127.0.0.1/login || true)"
   dogrula "giris sayfasi aciliyor" 1 "$(grep -c 'id="root"' <<<"$sayfa" || true)" || kalan=1
+  # E-posta her seferinde farkli: sabit adres hatali giris sinirina takilip 429 alirdi
   dogrula "giris API'si yanlis bilgiyi reddediyor" 401 "$(kod -X POST http://127.0.0.1/api/login \
-      -H 'Content-Type: application/json' -d '{"email":"smoke@teamtime.invalid","password":"gecersiz-smoke"}')" || kalan=1
+      -H 'Content-Type: application/json' -d "{\"email\":\"smoke-$(date +%s)-$RANDOM@teamtime.invalid\",\"password\":\"gecersiz-smoke\"}")" || kalan=1
   surum_json="$(istek http://127.0.0.1/version.json || true)"
   dogrula "frontend surumu (/version.json)" "{\"commit\":\"$SURUM\"}" "$surum_json" || kalan=1
   dogrula "backend surumu (imaj etiketi)" "$SURUM" "$(surumu "$(konteyner backend)")" || kalan=1

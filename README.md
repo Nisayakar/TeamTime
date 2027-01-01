@@ -245,6 +245,15 @@ Elle `docker compose up -d --build` ile derlenen sürüm `yerel` görünür.
 - E2E ortamı her makinede rastgele gizli değerler üretir.
 - Parolalar ve doğrulama kodları özetlenerek saklanır (parolalar BCrypt).
 
+### Hatalı giriş sınırı
+
+- Aynı e-posta adresine art arda 5 hatalı girişten sonra o adres 15 dakika kilitlenir. Kilitliyken doğru şifre
+  de kabul edilmez; `/api/login` 429 döner. Başarılı giriş sayacı sıfırlar. Büyük/küçük harf ve baştaki/sondaki
+  boşluk fark etmez. Şifre sıfırlama tamamlanınca
+  kilit ve sayaç da sıfırlanır; yanlış ya da süresi geçmiş kodla yapılan deneme kilidi kaldırmaz.
+- Kayıtsız adres de aynı şekilde sayılır ve aynı yanıtı alır; kilit hesabın varlığını belli etmez.
+- `LOGIN_MAX_FAILED_ATTEMPTS` ve `LOGIN_LOCK_DURATION` (ör. `15m`) ortam değişkenleriyle değiştirilir.
+
 ### Bulunup düzeltilen açıklar
 
 | Açık | Düzeltme | Commit |
@@ -295,7 +304,9 @@ Smoke test senaryosundan sonra değişikliği geri alın.
   silen ya da anlam değiştiren bir değişiklik geri alınamaz.
 - Deploy sırasında kısa kesinti olur.
 - Yerel kurulum HTTP'dir. E-postalar gerçek adreslere gitmez, Mailpit'e düşer.
-- Giriş ucunda hatalı deneme sınırı yoktur. Oturum token'ı tarayıcıda `localStorage`'da tutulur.
+- Oturum token'ı tarayıcıda `localStorage`'da tutulur.
+- Hatalı giriş sınırı e-posta başınadır: başkasının adresini bilen biri o hesabı geçici olarak kilitleyebilir,
+  çok sayıda adrese birer deneme yapan saldırı ise bu sınıra takılmaz (IP başına sınır yoktur).
 - `frontend/src/pages/TeamPermissions.test.tsx` içindeki 6 test `skip` durumundadır. Takım rol yetkileri E2E ve
   backend testleriyle sınanır.
 - Frontend kapsamı backend'e göre düşüktür; bazı sayfaların (ör. kayıt, davetler) frontend testi yoktur.

@@ -48,6 +48,7 @@ import com.teamtime.repository.TeamRepository;
 import com.teamtime.repository.UserRepository;
 import com.teamtime.security.JwtService;
 import com.teamtime.service.EmailVerificationMailService;
+import com.teamtime.service.LoginAttemptLimiter;
 import com.teamtime.service.MailOutboxService;
 import com.teamtime.service.FileStorageService;
 import com.teamtime.service.TaskAttachmentService;
@@ -170,6 +171,9 @@ class UserServiceTests {
 
     @Mock
     private MailOutboxService gidenKutusu;
+
+    @Mock
+    private LoginAttemptLimiter girisSiniri;
 
     @InjectMocks
     private UserService kullaniciServisi;
@@ -641,6 +645,56 @@ class UserServiceTests {
         verifyNoInteractions(jwtServisi);
     }
 
+    @Test
+    @DisplayName("login: kilitli adreste hesap aranmaz ve şifre karşılaştırılmaz")
+    void kilitliAdresteSifreyeBakilmaz() {
+        String girilen = java.util.UUID.randomUUID().toString();
+        // Hazırla
+        doThrow(new TooManyVerificationAttemptsException("kilitli")).when(girisSiniri).registerAttempt(EPOSTA);
+
+        // Çalıştır
+        assertThrows(TooManyVerificationAttemptsException.class,
+                () -> kullaniciServisi.login(new LoginRequest(" " + EPOSTA + " ", girilen)));
+
+        // Kontrol et
+        verifyNoInteractions(kullaniciDeposu, sifreleyici, jwtServisi);
+        verify(girisSiniri, never()).reset(any());
+    }
+
+    @Test
+    @DisplayName("login: yanlış şifre denemesi sayılır, sayaç sıfırlanmaz")
+    void yanlisSifreSayaciSifirlamaz() {
+        // Hazırla
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA))
+                .thenReturn(Optional.of(kullaniciOlustur(KULLANICI_ID)));
+
+        // Çalıştır
+        assertThrows(InvalidCredentialsException.class,
+                () -> kullaniciServisi.login(new LoginRequest(EPOSTA, "yanlis")));
+
+        // Kontrol et
+        verify(girisSiniri).registerAttempt(EPOSTA);
+        verify(girisSiniri, never()).reset(any());
+    }
+
+    @Test
+    @DisplayName("login: doğru şifre sayacı sıfırlar (engelli kullanıcıda da)")
+    void dogruSifreSayaciSifirlar() {
+        String girilen = java.util.UUID.randomUUID().toString();
+        // Hazırla
+        User engelli = kullaniciOlustur(KULLANICI_ID);
+        engelli.setBlocked(true);
+        when(kullaniciDeposu.findByEmailIgnoreCase(EPOSTA)).thenReturn(Optional.of(engelli));
+        when(sifreleyici.matches(girilen, "sifreli")).thenReturn(true);
+
+        // Çalıştır
+        assertThrows(AccountBlockedException.class,
+                () -> kullaniciServisi.login(new LoginRequest(EPOSTA, girilen)));
+
+        // Kontrol et
+        verify(girisSiniri).reset(EPOSTA);
+    }
+
     // ---------------- şifre sıfırlama: kod isteme ----------------
 
     @Test
@@ -813,6 +867,7 @@ class UserServiceTests {
         assertEquals("yeniSifreli", kullanici.getPassword());
         verify(kullaniciDeposu).save(kullanici);
         verify(sifirlamaDeposu).delete(istek);
+        verify(girisSiniri).reset(EPOSTA);
     }
 
     @Test
@@ -826,6 +881,7 @@ class UserServiceTests {
 
         // Kontrol et
         verifyNoInteractions(sifirlamaDeposu, kullaniciDeposu, sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test
@@ -840,6 +896,7 @@ class UserServiceTests {
 
         // Kontrol et
         verifyNoInteractions(sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test
@@ -854,6 +911,7 @@ class UserServiceTests {
 
         // Kontrol et
         verifyNoInteractions(sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test
@@ -870,6 +928,7 @@ class UserServiceTests {
 
         // Kontrol et
         verifyNoInteractions(sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test
@@ -886,6 +945,7 @@ class UserServiceTests {
 
         // Kontrol et
         verify(kullaniciDeposu, never()).save(any());
+        verify(girisSiniri, never()).reset(any());
     }
 
     // ---------------- şifre sıfırlama: yeniden gönderme ----------------
@@ -1596,6 +1656,7 @@ class UserServiceTests {
         verify(kullaniciDeposu, never()).save(any());
         verify(sifirlamaDeposu).save(istek);
         verifyNoInteractions(sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test
@@ -1612,6 +1673,7 @@ class UserServiceTests {
 
         // Kontrol et
         verifyNoInteractions(kodOzetleyici, sifreleyici);
+        verify(girisSiniri, never()).reset(any());
     }
 
     @Test

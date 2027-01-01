@@ -90,6 +90,13 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
             jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_invitation_send_log_user "
                     + "ON invitation_send_log (user_id, sent_at)");
 
+            // 9. Hatalı giriş sayacı
+            System.out.println("--- Migrating Login Attempts ---");
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS login_attempts ("
+                    + "email_hash VARCHAR(64) PRIMARY KEY, "
+                    + "failed_attempts INTEGER NOT NULL, "
+                    + "locked_until TIMESTAMP(6) WITH TIME ZONE)");
+
             System.out.println("=== MIGRATION APPLIED SUCCESSFULLY ===");
         } catch (Exception e) {
             e.printStackTrace();

@@ -93,6 +93,7 @@ public class UserService {
     private final TeamInvitationRepository teamInvitationRepository;
     private final TaskAttachmentService taskAttachmentService;
     private final MailOutboxService mailOutboxService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     public UserService(
             UserRepository userRepository,
@@ -114,7 +115,8 @@ public class UserService {
             TaskAssignmentHistoryRepository taskAssignmentHistoryRepository,
             TeamInvitationRepository teamInvitationRepository,
             TaskAttachmentService taskAttachmentService,
-            MailOutboxService mailOutboxService
+            MailOutboxService mailOutboxService,
+            LoginAttemptLimiter loginAttemptLimiter
     ) {
         this.userRepository = userRepository;
         this.pendingRegistrationRepository = pendingRegistrationRepository;
@@ -136,6 +138,7 @@ public class UserService {
         this.teamInvitationRepository = teamInvitationRepository;
         this.taskAttachmentService = taskAttachmentService;
         this.mailOutboxService = mailOutboxService;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     @Transactional
@@ -338,6 +341,8 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
         passwordResetRequestRepository.delete(resetRequest);
+        // E-postaya erişim kanıtlandı: kullanıcı yeni şifresiyle kilidi beklemeden girebilsin
+        loginAttemptLimiter.reset(email);
 
         return "Şifreniz başarıyla güncellendi";
     }
@@ -373,7 +378,11 @@ public class UserService {
 
     public LoginResponse login(LoginRequest request) {
 
-        Optional<User> user = userRepository.findByEmailIgnoreCase(request.getEmail().trim());
+        String email = request.getEmail().trim();
+        // Hesap aranmadan önce: kilit kayıtlı ve kayıtsız adreste aynı davranır, kilitliyken şifreye bakılmaz
+        loginAttemptLimiter.registerAttempt(email);
+
+        Optional<User> user = userRepository.findByEmailIgnoreCase(email);
 
         // Kayıtsız e-postada da karşılaştırma yapılır: yanıt süresi hesabın varlığını belli etmesin
         String passwordHash = user.map(User::getPassword).orElse(DUMMY_PASSWORD_HASH);
@@ -383,6 +392,7 @@ public class UserService {
         }
 
         User loggedUser = user.get();
+        loginAttemptLimiter.reset(email);
 
         // Şifre doğrulandıktan sonra kontrol edilir: engel durumu şifreyi bilmeyen birine sızmasın.
         if (loggedUser.isBlocked()) {
